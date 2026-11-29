@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一次锁等待如何传递 · OpenTenBase</title>
+<style>
+:root{color-scheme:light;--ink:#173431;--green:#14624f;--line:#c6d6cb}*{box-sizing:border-box}
+body{margin:0;background:#f3f5f0;color:var(--ink);font:16px/1.65 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1040px;margin:auto;padding:0 24px}header{background:#102f32;color:#f2f8f2;border-bottom:5px solid #68ae96}
+header nav{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #547170;padding:13px 0}header a{color:#d8eddf}
+h1{font-size:clamp(29px,4.4vw,47px);letter-spacing:-.03em;line-height:1.22;margin:24px 0 12px}
+header p{margin:0;padding-bottom:22px;color:#d7e6db}a{color:var(--green);text-underline-offset:3px}
+main{padding-block:18px!important}.steps{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 14px}
+.steps a{padding:6px 12px;text-decoration:none;border-radius:4px;border:1px solid #b3c8bb;background:white}
+.steps a[aria-current=step]{background:var(--ink);border-color:var(--ink);color:white}
+.panel,.extra{background:white;border:1px solid var(--line);padding:19px 24px;border-radius:8px;margin-bottom:14px}
+h2{font-size:24px;margin:0 0 6px}p{margin:0 0 14px}.count{background:#edf5ef;border-left:3px solid #5b927a;padding:7px 12px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:15px}thead{background:#f1f4ef}th,td{padding:9px;border-bottom:1px solid var(--line);white-space:nowrap}
+th small{font:14px Menlo,monospace;color:#4b6260}tbody th{font-weight:550}.waiting{color:#864321;font-weight:650}.scroll{overflow:auto;margin:0 0 12px}
+summary{cursor:pointer;padding:7px 0;color:var(--green)}pre{overflow:auto;max-height:420px;background:#153531;color:#eff8ee;padding:15px;font:13px/1.55 Menlo,monospace}
+footer{font-size:14px;color:#4c6158}a:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid #9c6b21}
+@media(max-width:650px){.wrap{padding:0 12px}.panel,.extra{padding:14px 12px}.steps a{font-size:14px;padding:5px 8px}th,td{padding:6px}h2{font-size:21px}}
+</style></head><body><header><div class="wrap"><nav><strong>OpenTenBase V5.21</strong><a href="单节点维护.html">节点维护实录</a></nav>
+<h1>先行查询结束前，谁在等谁？</h1><p>三个连接访问同一张分片表。逐步查看当前协调节点上的锁申请、阻塞者，以及锁释放后恢复的查询。</p></div></header>
+<main class="wrap"><nav class="steps" aria-label="锁队列阶段"><!--TABS--></nav><!--PANELS--><!--PREPARED-->
+<footer>锁状态来自实验管理员对 pg_locks 的独立查询。阻塞 PID 来自受限观察角色的只读 MCP 会话。<br>
+<a href="records/locks.jsonl">完整 SQL、工具响应与清理记录</a> · <a href="../README.md#锁等待诊断">命令与复现方法</a></footer></main>
+<script>
+const links = Array.from(document.querySelectorAll('.steps a'));
+function show() {
+  const current = links.find(link => link.hash === location.hash) || links.find(link => link.hash === '#queue');
+  for (const link of links) {
+    const active = link === current;
+    document.querySelector(link.hash).hidden = !active;
+    if (active) link.setAttribute('aria-current','step'); else link.removeAttribute('aria-current');
+  }
+}
+for (const link of links) link.addEventListener('click', e => {
+  if (e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null,'',link.hash);
+  show();
+});
+window.addEventListener('hashchange',show);
+window.addEventListener('popstate',show);
+show();
+</script></body></html>

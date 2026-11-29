@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenTenBase 运维演示字幕</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f2;color:#182f32;font:16px/1.6 Inter,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:54rem;margin:auto;padding:2.5rem 1rem 4rem}h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.18;margin:0 0 .7rem}h2{font-size:1.25rem}a{color:#146452;text-underline-offset:.18em}.player{background:#103633;color:white;padding:clamp(1rem,4vw,2rem);border-radius:.6rem;margin:1.4rem 0}.player small{color:#abd5c9}#line{font-size:clamp(1.2rem,3.3vw,1.75rem);line-height:1.55;margin:.6rem 0 1.1rem;min-height:3.3em}.controls{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}button{font:inherit;cursor:pointer;border:1px solid #b7d4cb;border-radius:.3rem;background:#f4faf7;color:#14483f;padding:.35rem .85rem}button:disabled{opacity:.55;cursor:default}button:focus-visible,a:focus-visible{outline:3px solid #c78624;outline-offset:2px}.clock,time{font-variant-numeric:tabular-nums}.clock{margin-left:auto;color:#d9eae4}ol{padding:0;list-style:none}li{display:grid;grid-template-columns:3.5rem 1fr;border-top:1px solid #cbd7cf;padding:.85rem .55rem}li p{margin:.2rem 0}li a,time{font-size:.85rem}li[aria-current=true]{background:#e2efe6}li div{min-width:0;overflow-wrap:anywhere}
+</style><main><h1>OpenTenBase 运维演示字幕</h1>
+<p>根据 V5.21 课程集群的实测记录编排。时间轴为字幕阅读进度，每段均附原始记录位置。</p>
+<section class="player" id="player" aria-label="字幕播放" hidden><small id="stage"></small><p id="line"></p>
+<div class="controls"><button id="prev">上一段</button><button id="play">播放字幕</button><button id="next">下一段</button><span class="clock" id="clock"></span></div></section>
+<p><a href="运维演示.srt" download>下载中文字幕（SRT）</a></p><h2>完整字幕</h2><ol>
+<li data-start="0" data-end="6"><time>00:00</time><div><strong>发现 Agent 工具</strong><p>MCP 握手后，Agent 发现 19 个运维工具。</p><a href="records/maintenance-check.jsonl">maintenance-check.jsonl · 第 1 行</a></div></li>
+<li data-start="6" data-end="13"><time>00:06</time><div><strong>查询集群</strong><p>status 显示 4 个节点运行。nodes 列出 1 个 GTM、1 个 CN 和 2 个 DN。</p><a href="records/maintenance-check.jsonl">maintenance-check.jsonl · 第 2–3 行</a></div></li>
+<li data-start="13" data-end="19"><time>00:13</time><div><strong>查看节点日志</strong><p>logs 读到协调节点的启动消息，日志输出已转交给收集器。</p><a href="records/cli.log">cli.log · 第 11 行</a></div></li>
+<li data-start="19" data-end="26"><time>00:19</time><div><strong>预览建表</strong><p>建库后，table-create 先返回建表 SQL。此时目录中还查不到 visits 表。</p><a href="records/mcp.jsonl">mcp.jsonl · 第 4–6 行</a></div></li>
+<li data-start="26" data-end="33"><time>00:26</time><div><strong>核对分片键</strong><p>执行建表后，再用 table-info 查询。visits 表已存在，分片键为 event_id。</p><a href="records/mcp.jsonl">mcp.jsonl · 第 7–8 行</a></div></li>
+<li data-start="33" data-end="40"><time>00:33</time><div><strong>复核表权限</strong><p>在权限演练中，角色获授 SELECT 后检查为真。撤销后再查，结果为假。</p><a href="records/cli.log">cli.log · 第 21–22、35–36 行</a></div></li>
+<li data-start="40" data-end="48"><time>00:40</time><div><strong>停止一个 DN</strong><p>预览确认目标是 dn0002。执行停机后，4 个节点中仍有 3 个运行。</p><a href="records/maintenance-check.jsonl">maintenance-check.jsonl · 第 5–7 行</a></div></li>
+<li data-start="48" data-end="55"><time>00:48</time><div><strong>区分登记与在线</strong><p>停机期间，另一位观察者仍能查到 4 条目录登记，但缺少控制面状态。</p><a href="records/maintenance-check.jsonl">maintenance-check.jsonl · 第 8 行</a></div></li>
+<li data-start="55" data-end="62"><time>00:55</time><div><strong>重试并恢复</strong><p>再次停止同一节点返回 unchanged。启动后，直接向该 DN 查询，读回 1。</p><a href="records/maintenance-check.jsonl">maintenance-check.jsonl · 第 9–12 行</a></div></li>
+<li data-start="62" data-end="69"><time>01:02</time><div><strong>核对实际工单</strong><p>对照维护前、中、后三次巡检，dn0002 经历运行、停止、恢复，工单判定为符合。</p><a href="records/maintenance-check.jsonl">maintenance-check.jsonl · 第 13 行</a></div></li>
+<li data-start="69" data-end="77"><time>01:09</time><div><strong>对照两种结果</strong><p>把工单目标改为全程在线的 CN，结果为不符合。中途仅提供目录时，结果为证据不足。</p><a href="records/maintenance-check.jsonl">maintenance-check.jsonl · 第 14–15 行</a></div></li>
+</ol></main>
+<script>
+const cues = Array.from(document.querySelectorAll('ol li'));
+const duration = Number(cues[cues.length - 1].dataset.end);
+const get = id => document.getElementById(id);
+let position = 0, index = -1, anchor = 0, timer = null;
+function stamp(seconds) {
+  const value = Math.floor(seconds);
+  return [Math.floor(value / 60), value % 60].map(n => String(n).padStart(2, '0')).join(':');
+}
+function pause() {
+  clearInterval(timer);
+  timer = null;
+}
+function draw() {
+  const found = cues.findIndex(cue => position < Number(cue.dataset.end));
+  const current = found < 0 ? cues.length - 1 : found;
+  if (current !== index) {
+    if (index >= 0) cues[index].removeAttribute('aria-current');
+    index = current;
+    const cue = cues[index];
+    cue.setAttribute('aria-current', 'true');
+    get('stage').textContent = cue.querySelector('strong').textContent;
+    get('line').textContent = cue.querySelector('p').textContent;
+  }
+  get('prev').disabled = index === 0;
+  get('next').disabled = index === cues.length - 1;
+  get('clock').textContent = stamp(position) + ' / ' + stamp(duration);
+  get('play').textContent = timer !== null ? '暂停' : position === duration ? '重新播放' : '播放字幕';
+}
+function tick() {
+  position = Math.min(duration, (performance.now() - anchor) / 1000);
+  if (position === duration) pause();
+  draw();
+}
+get('play').onclick = () => {
+  if (timer !== null) { tick(); pause(); }
+  else {
+    if (position === duration) position = 0;
+    anchor = performance.now() - position * 1000;
+    timer = setInterval(tick, 100);
+  }
+  draw();
+};
+function step(offset) {
+  position = Number(cues[index + offset].dataset.start);
+  anchor = performance.now() - position * 1000;
+  draw();
+}
+get('prev').onclick = () => step(-1);
+get('next').onclick = () => step(1);
+draw();
+get('player').hidden = false;
+</script></html>

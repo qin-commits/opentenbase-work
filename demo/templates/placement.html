@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一张分片表的数据落在哪些节点 · OpenTenBase</title>
+<style>
+:root{color-scheme:light;--ink:#173431;--line:#c6d6cb;--green:#126451}
+*{box-sizing:border-box}body{margin:0;background:#f3f5f0;color:var(--ink);font:16px/1.6 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:940px;margin:auto;padding:0 28px}header{background:#102f32;color:#f2f8f2;border-bottom:5px solid #68ae96}
+nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #557577;padding:14px 0}
+nav a{color:#d6e8df;font-size:14px}a{color:var(--green);text-underline-offset:3px}
+h1{text-wrap:balance;font-size:clamp(29px,5vw,48px);letter-spacing:-.03em;line-height:1.2;margin:26px 0 10px}
+header p{margin:0;padding-bottom:24px;color:#d3e2dc}
+main{padding-block:20px!important}section{border:1px solid var(--line);border-radius:8px;background:#fff;padding:20px 24px;margin:0 0 16px}
+.heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.heading p{margin:0;white-space:nowrap}
+h2{font-size:22px;margin:0 0 10px}.heading b{font:650 25px/1.2 Inter,sans-serif}p{margin:4px 0 12px}
+.scroll,pre{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px;margin-bottom:8px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}thead{background:#eff5ef}meter{width:80px;height:13px;vertical-align:middle}
+meter::-webkit-meter-optimum-value{background:#267c67}summary{cursor:pointer;padding:8px 0}
+summary small{color:#506661;font-size:12px;margin-left:8px}pre{font:13px/1.5 "IBM Plex Mono",Menlo,monospace;background:#183433;color:#eff7f1;padding:12px;max-height:360px}
+.model{padding:8px 12px;margin:12px 0 0;border-left:3px solid var(--green);background:#eef6ef}details+h2{margin-top:22px}a:focus-visible,summary:focus-visible{outline:3px solid #ab7129}
+footer{margin:6px 0 18px}@media(max-width:550px){.wrap{padding-inline:12px}section{padding:14px 10px}h2{font-size:19px}th,td{padding:6px 4px;font-size:13px}meter{display:none}}
+</style></head>
+<body><header><div class="wrap"><nav><strong>OpenTenBase V5.21</strong><a href="单节点维护.html">巡检变更分析</a></nav>
+<h1>一张分片表的数据落在哪些节点？</h1><p>同一张表经历三次采样。按 DN 聚合的行数，可以与逐行读取的节点 ID 交叉核对。</p>
+</div></header><main class="wrap"><!--STAGES--><section><!--CHECKS--></section>
+<footer><a href="权限复核.html">权限复核实录</a> · <a href="records/placement.jsonl">完整 MCP 与 SQL 实录</a> · <a href="../README.md#从分片键追到实际行数">命令与复现方法</a></footer>
+</main></body></html>

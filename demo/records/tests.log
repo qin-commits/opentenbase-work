@@ -1,0 +1,91 @@
+OpenTenBase Agent CLI 1.1.0 / 2026-11-28
+Tests ran from fresh ZIP extractions; each SDK suite starts actual stdio MCP server processes.
+
+macOS 14.5 ARM64 / Python 3.12.16 / MCP SDK 1.26.0
+$ python -m unittest discover -s tests -v
+Ran 137 tests in 50.682s
+
+OK
+[exit 0]
+
+Ubuntu 22.04.5 ARM64 / Python 3.10.12 / MCP SDK 1.26.0
+$ python -m unittest discover -s tests -v
+Ran 137 tests in 22.289s
+
+OK
+[exit 0]
+
+Ubuntu 26.04.1 ARM64 / Python 3.14.4 / MCP SDK 1.26.0
+$ python -m unittest discover -s tests -v
+Ran 137 tests in 25.419s
+
+OK
+[exit 0]
+
+macOS 14.5 ARM64 / Python 3.9.6 / standard library
+$ python -m unittest discover -s tests -v
+Ran 137 tests in 60.158s
+
+OK (skipped=17)
+[exit 0]
+
+Four-node native acceptance / OpenTenBase V5.21 / Ubuntu 22.04.5 ARM64
+Fresh installation from the tested package, official MCP SDK 1.26.0.
+$ ./install.sh --check
+Installation verified.
+$ otbctl --version
+otbctl 1.1.0
+
+$ python tests/live_mcp.py --drill-node dn0002
+2026-11-28T08:42:49+00:00
+One applied stop, one unchanged stop retry, one applied start. EXECUTE DIRECT read back 1.
+Actual DN work order: met. CN control work order: violated. Catalog-only observer: inconclusive.
+{"event": "pass"}
+[exit 0]
+
+$ python tests/live_log_follow.py --rotate
+2026-11-28T08:43:11+00:00
+7 MCP pages, 2 sessions, 3 CN warnings independently matched to raw bytes after retry, restart and rotation.
+{"event": "pass", "marker": "otb_log_ff9cab0b99d6", "rotated": true}
+[exit 0]
+
+$ python tests/live_locks.py --prepared
+2026-11-28T08:43:13+00:00
+7 observations; prepared transaction wait and release verified.
+{"event": "pass", "database": "lock_lab_61f78846f6"}
+[exit 0]
+
+$ python tests/live_acl.py
+2026-11-28T08:43:16+00:00
+11 observations checked with native SQL.
+{"event": "pass", "database": "acl_lab_65f4e70d65"}
+[exit 0]
+
+$ python tests/live_acceptance.py --ddl --cycle --acl-warning
+Ran 2 tests in 17.461s
+
+OK
+[exit 0]
+Final native control inventory: 4 running, 0 stopped, 0 unknown.
+
+Distribution checks
+All 19 operation schemas passed Draft 2020-12 meta-schema validation.
+All three maintenance requests passed the full invoke schema.
+At 1200px and 390px each of the three HTML downloads produced the displayed result through the CLI.
+The packaged 22-step practice replay matched the archived Markdown apart from the capture time.
+Ubuntu rebuilt the macOS candidate ZIP byte for byte from extracted files.
+
+Historical model-assisted acceptance (2026-11-27, archived evidence)
+OpenTenBase V5.21 / freshly installed from submission / Ubuntu 22.04.5 ARM64
+$ python tests/live_locks.py --agent --prepared
+2026-11-27T08:03:13+00:00
+7 observations, 2 verified model answers, 1 prepared transaction wait and 1 release
+{"event": "pass", "database": "lock_lab_3561b3ba03"}
+[exit 0]
+
+OpenTenBase V5.21 / freshly installed from submission / Ubuntu 22.04.5 ARM64
+$ python tests/live_acl.py --agent
+2026-11-27T08:03:19+00:00
+11 observations, 3 verified model answers
+{"event": "pass", "database": "acl_lab_30eb8e864d"}
+[exit 0]

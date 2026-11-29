@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从上一次读到的位置继续 · OpenTenBase 日志</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173431;background:#f3f5f0;font:16px/1.6 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+header{background:#102f32;color:#f3f8f2;border-bottom:5px solid #69ae97}.wrap{max-width:960px;margin:auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid #55716f}nav a{color:#e6f1e3}
+h1{font-size:clamp(29px,5vw,47px);line-height:1.2;margin:25px 0 12px}header p{margin:0;padding-bottom:22px}
+main{padding-block:18px!important}section{background:#fff;border:1px solid #c8d7ce;border-radius:8px;margin-bottom:14px;padding:18px 22px}
+h2{font-size:21px;margin:0 0 8px}p{margin:0 0 12px}a,summary{color:#14624f}a{text-underline-offset:3px}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:15px}th,td{padding:8px;border-bottom:1px solid #c8d7ce;white-space:nowrap}thead{background:#edf3ed}tbody th{font-weight:500}
+summary{cursor:pointer;padding:8px 0}details{border-top:1px solid #c8d7ce;scroll-margin-top:12px}
+pre{padding:12px;margin:5px 0 12px;background:#193936;color:#f2f6ef;font:13px/1.65 Menlo,monospace;overflow:auto;max-height:380px}footer{padding-bottom:10px}
+a:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid #aa732e}@media(max-width:620px){.wrap{padding:0 12px}section{padding:14px 12px}td,th{padding:6px}}
+</style></head><body><header><div class="wrap"><nav><strong>OpenTenBase V5.21</strong><a href="锁等待.html">锁等待实录</a></nav>
+<h1>从上一次读到的位置继续</h1><p>直接对照协调节点收集器的日志文件，观察重试、重启和轮转如何影响下一次读取。</p>
+</div></header><main class="wrap"><section><h2>同一条告警会再次出现吗？</h2><p>旧游标重试会重现同一条告警。客户端提交返回的新游标后，重启的 MCP 服务从下一条继续。点击阶段名可查看原始请求和响应。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="日志续读各阶段"><table><thead><tr><th>阶段</th><th>字节位置</th><th>返回行数</th><th>结果</th></tr></thead><tbody><!--ROWS--></tbody></table></div></section>
+<section><h2>按字节偏移读回 CN 原文</h2><p>每个区间含行尾换行符，右端为下一字节的位置。展开可核对原文与原始字节。</p><!--BYTES--></section>
+<section><h2>每次空闲轮询读取多少？</h2><p><!--BENCH--></p><a href="records/log-follow-benchmark.json">读取量对照记录</a></section>
+<section><h2>原始调用</h2><!--DETAILS--></section><footer><a href="records/log-follow.jsonl">完整验收记录</a> · <a href="../README.md#增量日志与断点续读">使用与复现</a></footer></main>
+<script>
+function expandEvidence(){const e=document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){e.open=true;e.scrollIntoView()}}
+document.querySelectorAll("tbody a").forEach(a=>a.addEventListener("click",()=>{document.querySelector(a.hash).open=true}));
+window.addEventListener("hashchange",expandEvidence);expandEvidence();
+</script></body></html>

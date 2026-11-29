@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""OpenTenBase CLI and JSON entry point."""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from ops import Fault, OPERATIONS, VERSION, argument_schema, call_operation, error_reply, properties, required
+
+class Parser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, **kwargs)
+
+    def error(self, message):
+        raise Fault("input", message, 2)
+
+
+def schema(operation=None):
+    dialect = "https://json-schema.org/draft/2020-12/schema"
+    if operation:
+        return {"$schema": dialect, "title": operation, "description": OPERATIONS[operation][0],
+                **argument_schema(operation)}
+    choices = []
+    for name, (description, _) in OPERATIONS.items():
+        choices.append({
+            "type": "object", "additionalProperties": False,
+            "properties": {
+                "operation": {"const": name}, "arguments": argument_schema(name),
+            },
+            "required": ["operation", "arguments"], "description": description,
+        })
+    return {"$schema": dialect, "oneOf": choices}
+
+
+def parser():
+    root = Parser(prog="otbctl", description="OpenTenBase 5.x Agent 运维工具")
+    root.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
+    commands = root.add_subparsers(dest="command", required=True)
+    discovery = commands.add_parser("schema", help="输出 invoke 协议或单个操作的参数定义")
+    discovery.add_argument("operation", nargs="?", choices=OPERATIONS, help="单个操作名")
+    commands.add_parser("invoke", help="从标准输入读取一份 JSON 请求")
+    transport = commands.add_parser("mcp", help="运行 MCP 标准输入输出服务")
+    transport.add_argument("--read-only", action="store_true", help="仅发布和执行只读工具")
+    for name, (description, _) in OPERATIONS.items():
+        sub = commands.add_parser(name, help=description, description=description)
+        for key, field in properties(name).items():
+            opts = {"dest": key, "default": argparse.SUPPRESS,
+                    "required": key in required(name), "help": field["description"]}
+            if field["type"] == "boolean":
+                opts["action"] = "store_true"
+            elif field["type"] == "array":
+                opts["action"] = "append"
+            elif field["type"] == "integer":
+                opts["type"] = int
+            elif field["type"] == "object":
+                opts.update(metavar="FILE", help=field["description"] + "，CLI 读取本地 JSON 文件")
+            flag = "column" if key == "columns" else key.replace("_", "-")
+            sub.add_argument("--" + flag, **opts)
+    return root
+
+
+def unique_fields(pairs):
+    values = {}
+    for key, value in pairs:
+        if key in values:
+            raise ValueError("duplicate JSON field")
+        values[key] = value
+    return values
+
+
+def read_snapshot(path):
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    except OSError as exc:
+        raise Fault("config", f"无法读取巡检文件 (errno {exc.errno})", 3)
+    except (ValueError, RecursionError):
+        raise Fault("input", "巡检文件需要有效的 UTF-8 JSON 且字段名唯一", 2)
+    if isinstance(value, dict) and "operation" in value:
+        if value.get("operation") != "inspect" or value.get("ok") is not True:
+            raise Fault("input", "需要成功的 inspect 响应", 2)
+        return value.get("result")
+    return value
+
+
+def main():
+    name = None
+    try:
+        args = vars(parser().parse_args())
+        command = args.pop("command")
+        if command == "schema":
+            print(json.dumps(schema(args.get("operation")), ensure_ascii=False, indent=2))
+            return 0
+        if command == "mcp":
+            try:
+                from mcp_bridge import serve
+            except ImportError as exc:
+                print(f"MCP SDK 无法加载 ({exc.name})。请用安装了 requirements-mcp.txt 的 Python 3.10+ 启动。", file=sys.stderr)
+                return 3
+            return serve(args["read_only"])
+        name = command
+        if command in ("compare", "maintenance-check"):
+            for key in ("before", "during", "after"):
+                if key in args:
+                    args[key] = read_snapshot(args[key])
+        if command == "invoke":
+            raw = sys.stdin.buffer.read(65537)
+            if len(raw) > 65536:
+                raise Fault("input", "JSON 请求超过 64 KiB", 2)
+            try:
+                obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields)
+            except (ValueError, UnicodeError, RecursionError):
+                raise Fault("input", "需要一份有效的 UTF-8 JSON 请求，字段名须唯一", 2)
+            if not isinstance(obj, dict) or set(obj) != {"operation", "arguments"}:
+                raise Fault("input", "请求需要 operation 和 arguments 字段", 2)
+            name, args = obj["operation"], obj["arguments"]
+            if not isinstance(name, str) or name not in OPERATIONS:
+                name = None
+                raise Fault("input", "未知操作，请查看 schema", 2)
+        reply, code = call_operation(name, args)
+    except Fault as exc:
+        reply = error_reply(name, exc)
+        code = exc.code
+    print(json.dumps(reply, ensure_ascii=False, allow_nan=False))
+    return code
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    sys.exit(main())

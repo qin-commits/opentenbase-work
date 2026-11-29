@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一次锁等待如何传递 · OpenTenBase</title>
+<style>
+:root{color-scheme:light;--ink:#173431;--green:#14624f;--line:#c6d6cb}*{box-sizing:border-box}
+body{margin:0;background:#f3f5f0;color:var(--ink);font:16px/1.65 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1040px;margin:auto;padding:0 24px}header{background:#102f32;color:#f2f8f2;border-bottom:5px solid #68ae96}
+header nav{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #547170;padding:13px 0}header a{color:#d8eddf}
+h1{font-size:clamp(29px,4.4vw,47px);letter-spacing:-.03em;line-height:1.22;margin:24px 0 12px}
+header p{margin:0;padding-bottom:22px;color:#d7e6db}a{color:var(--green);text-underline-offset:3px}
+main{padding-block:18px!important}.steps{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 14px}
+.steps a{padding:6px 12px;text-decoration:none;border-radius:4px;border:1px solid #b3c8bb;background:white}
+.steps a[aria-current=step]{background:var(--ink);border-color:var(--ink);color:white}
+.panel,.extra{background:white;border:1px solid var(--line);padding:19px 24px;border-radius:8px;margin-bottom:14px}
+h2{font-size:24px;margin:0 0 6px}p{margin:0 0 14px}.count{background:#edf5ef;border-left:3px solid #5b927a;padding:7px 12px}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:15px}thead{background:#f1f4ef}th,td{padding:9px;border-bottom:1px solid var(--line);white-space:nowrap}
+th small{font:14px Menlo,monospace;color:#4b6260}tbody th{font-weight:550}.waiting{color:#864321;font-weight:650}.scroll{overflow:auto;margin:0 0 12px}
+summary{cursor:pointer;padding:7px 0;color:var(--green)}pre{overflow:auto;max-height:420px;background:#153531;color:#eff8ee;padding:15px;font:13px/1.55 Menlo,monospace}
+footer{font-size:14px;color:#4c6158}a:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid #9c6b21}
+@media(max-width:650px){.wrap{padding:0 12px}.panel,.extra{padding:14px 12px}.steps a{font-size:14px;padding:5px 8px}th,td{padding:6px}h2{font-size:21px}}
+</style></head><body><header><div class="wrap"><nav><strong>OpenTenBase V5.21</strong><a href="单节点维护.html">节点维护实录</a></nav>
+<h1>先行查询结束前，谁在等谁？</h1><p>三个连接访问同一张分片表。逐步查看当前协调节点上的锁申请、阻塞者，以及锁释放后恢复的查询。</p></div></header>
+<main class="wrap"><nav class="steps" aria-label="锁队列阶段"><a href="#clear">建立连接</a><a href="#held">先行查询持锁</a><a href="#writer_wait">维护事务排队</a><a href="#queue">后续查询排队</a><a href="#handoff">维护取得锁</a><a href="#reader_resumed">后续查询恢复</a><a href="#finished">事务结束</a></nav><section id="clear" class="panel"><h2>建立连接</h2><p>三个会话均已连接，尚未请求实验表的关系锁。</p><p class="count">等待会话 <b>0</b>　链终点 <b>无</b></p><div class="scroll" tabindex="0" aria-label="会话锁明细"><table><thead><tr><th>会话 / PID</th><th>实验表上的锁模式</th><th>授予状态</th><th>阻塞它的会话</th></tr></thead><tbody><tr><th scope="row">先行查询 <small>29615</small></th><td>—</td><td class="">无请求</td><td>—</td></tr><tr><th scope="row">维护事务 <small>29618</small></th><td>—</td><td class="">无请求</td><td>—</td></tr><tr><th scope="row">后续查询 <small>29621</small></th><td>—</td><td class="">无请求</td><td>—</td></tr></tbody></table></div><details><summary>原生表锁与 MCP 响应 · 实录第 16 行</summary><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;clear&quot;,
+  &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+  &quot;native_query&quot;: &quot;SELECT COALESCE(json_agg(row_to_json(x) ORDER BY x.pid,x.mode),&#x27;[]&#x27;::json)\n                        FROM (SELECT pid,mode,granted FROM pg_catalog.pg_locks\n                              WHERE locktype=&#x27;relation&#x27; AND relation=&#x27;public.queue_demo&#x27;::regclass\n                              AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())\n                              AND pid IN (29615,29618,29621)) x&quot;,
+  &quot;native_rows&quot;: [],
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:46.177258Z&quot;,
+    &quot;waiter_count&quot;: 0,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [],
+    &quot;terminal_blocker_pids&quot;: [],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: false
+  }
+}</pre></details></section><section id="held" class="panel"><h2>先行查询持锁</h2><p>先行查询已经读到 7。其事务保持打开，AccessShareLock 仍在。</p><p class="count">等待会话 <b>0</b>　链终点 <b>无</b></p><div class="scroll" tabindex="0" aria-label="会话锁明细"><table><thead><tr><th>会话 / PID</th><th>实验表上的锁模式</th><th>授予状态</th><th>阻塞它的会话</th></tr></thead><tbody><tr><th scope="row">先行查询 <small>29615</small></th><td>AccessShareLock</td><td class="">已获得</td><td>—</td></tr><tr><th scope="row">维护事务 <small>29618</small></th><td>—</td><td class="">无请求</td><td>—</td></tr><tr><th scope="row">后续查询 <small>29621</small></th><td>—</td><td class="">无请求</td><td>—</td></tr></tbody></table></div><details><summary>原生表锁与 MCP 响应 · 实录第 19 行</summary><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;held&quot;,
+  &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+  &quot;native_query&quot;: &quot;SELECT COALESCE(json_agg(row_to_json(x) ORDER BY x.pid,x.mode),&#x27;[]&#x27;::json)\n                        FROM (SELECT pid,mode,granted FROM pg_catalog.pg_locks\n                              WHERE locktype=&#x27;relation&#x27; AND relation=&#x27;public.queue_demo&#x27;::regclass\n                              AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())\n                              AND pid IN (29615,29618,29621)) x&quot;,
+  &quot;native_rows&quot;: [
+    {
+      &quot;pid&quot;: 29615,
+      &quot;mode&quot;: &quot;AccessShareLock&quot;,
+      &quot;granted&quot;: true
+    }
+  ],
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:46.198361Z&quot;,
+    &quot;waiter_count&quot;: 0,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [],
+    &quot;terminal_blocker_pids&quot;: [],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: false
+  }
+}</pre></details></section><section id="writer_wait" class="panel"><h2>维护事务排队</h2><p>维护事务请求 AccessExclusiveLock，与先行查询持有的 AccessShareLock 冲突。</p><p class="count">等待会话 <b>1</b>　链终点 <b>先行查询 (29615)</b></p><div class="scroll" tabindex="0" aria-label="会话锁明细"><table><thead><tr><th>会话 / PID</th><th>实验表上的锁模式</th><th>授予状态</th><th>阻塞它的会话</th></tr></thead><tbody><tr><th scope="row">先行查询 <small>29615</small></th><td>AccessShareLock</td><td class="">已获得</td><td>—</td></tr><tr><th scope="row">维护事务 <small>29618</small></th><td>AccessExclusiveLock</td><td class="waiting">等待中</td><td>先行查询 (29615)</td></tr><tr><th scope="row">后续查询 <small>29621</small></th><td>—</td><td class="">无请求</td><td>—</td></tr></tbody></table></div><details><summary>原生表锁与 MCP 响应 · 实录第 21 行</summary><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;writer_wait&quot;,
+  &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+  &quot;native_query&quot;: &quot;SELECT COALESCE(json_agg(row_to_json(x) ORDER BY x.pid,x.mode),&#x27;[]&#x27;::json)\n                        FROM (SELECT pid,mode,granted FROM pg_catalog.pg_locks\n                              WHERE locktype=&#x27;relation&#x27; AND relation=&#x27;public.queue_demo&#x27;::regclass\n                              AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())\n                              AND pid IN (29615,29618,29621)) x&quot;,
+  &quot;native_rows&quot;: [
+    {
+      &quot;pid&quot;: 29615,
+      &quot;mode&quot;: &quot;AccessShareLock&quot;,
+      &quot;granted&quot;: true
+    },
+    {
+      &quot;pid&quot;: 29618,
+      &quot;mode&quot;: &quot;AccessExclusiveLock&quot;,
+      &quot;granted&quot;: false
+    }
+  ],
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:46.216405Z&quot;,
+    &quot;waiter_count&quot;: 1,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [
+      {
+        &quot;pid&quot;: 29618,
+        &quot;requests&quot;: [
+          {
+            &quot;lock_type&quot;: &quot;relation&quot;,
+            &quot;mode&quot;: &quot;AccessExclusiveLock&quot;
+          }
+        ],
+        &quot;blocker_pids&quot;: [
+          29615
+        ]
+      }
+    ],
+    &quot;terminal_blocker_pids&quot;: [
+      29615
+    ],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: false
+  }
+}</pre></details></section><section id="queue" class="panel"><h2>后续查询排队</h2><p>两次查询请求的 AccessShareLock 彼此兼容。后续查询仍须等排在前面的维护事务，维护事务又在等先行查询。</p><p class="count">等待会话 <b>2</b>　链终点 <b>先行查询 (29615)</b></p><div class="scroll" tabindex="0" aria-label="会话锁明细"><table><thead><tr><th>会话 / PID</th><th>实验表上的锁模式</th><th>授予状态</th><th>阻塞它的会话</th></tr></thead><tbody><tr><th scope="row">先行查询 <small>29615</small></th><td>AccessShareLock</td><td class="">已获得</td><td>—</td></tr><tr><th scope="row">维护事务 <small>29618</small></th><td>AccessExclusiveLock</td><td class="waiting">等待中</td><td>先行查询 (29615)</td></tr><tr><th scope="row">后续查询 <small>29621</small></th><td>AccessShareLock</td><td class="waiting">等待中</td><td>维护事务 (29618)</td></tr></tbody></table></div><details><summary>原生表锁与 MCP 响应 · 实录第 23 行</summary><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;queue&quot;,
+  &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+  &quot;native_query&quot;: &quot;SELECT COALESCE(json_agg(row_to_json(x) ORDER BY x.pid,x.mode),&#x27;[]&#x27;::json)\n                        FROM (SELECT pid,mode,granted FROM pg_catalog.pg_locks\n                              WHERE locktype=&#x27;relation&#x27; AND relation=&#x27;public.queue_demo&#x27;::regclass\n                              AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())\n                              AND pid IN (29615,29618,29621)) x&quot;,
+  &quot;native_rows&quot;: [
+    {
+      &quot;pid&quot;: 29615,
+      &quot;mode&quot;: &quot;AccessShareLock&quot;,
+      &quot;granted&quot;: true
+    },
+    {
+      &quot;pid&quot;: 29618,
+      &quot;mode&quot;: &quot;AccessExclusiveLock&quot;,
+      &quot;granted&quot;: false
+    },
+    {
+      &quot;pid&quot;: 29621,
+      &quot;mode&quot;: &quot;AccessShareLock&quot;,
+      &quot;granted&quot;: false
+    }
+  ],
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:46.238335Z&quot;,
+    &quot;waiter_count&quot;: 2,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [
+      {
+        &quot;pid&quot;: 29618,
+        &quot;requests&quot;: [
+          {
+            &quot;lock_type&quot;: &quot;relation&quot;,
+            &quot;mode&quot;: &quot;AccessExclusiveLock&quot;
+          }
+        ],
+        &quot;blocker_pids&quot;: [
+          29615
+        ]
+      },
+      {
+        &quot;pid&quot;: 29621,
+        &quot;requests&quot;: [
+          {
+            &quot;lock_type&quot;: &quot;relation&quot;,
+            &quot;mode&quot;: &quot;AccessShareLock&quot;
+          }
+        ],
+        &quot;blocker_pids&quot;: [
+          29618
+        ]
+      }
+    ],
+    &quot;terminal_blocker_pids&quot;: [
+      29615
+    ],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: false
+  }
+}</pre></details><details><summary>控制面同时报告 4 / 4 个节点运行</summary><pre>{
+  &quot;ok&quot;: true,
+  &quot;operation&quot;: &quot;status&quot;,
+  &quot;result&quot;: {
+    &quot;state&quot;: &quot;running&quot;,
+    &quot;total&quot;: 4,
+    &quot;running&quot;: 4,
+    &quot;stopped&quot;: 0,
+    &quot;unknown&quot;: 0,
+    &quot;instance&quot;: &quot;course_lab&quot;,
+    &quot;version&quot;: &quot;v5.21&quot;,
+    &quot;nodes&quot;: [
+      {
+        &quot;name&quot;: &quot;cn0001&quot;,
+        &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+        &quot;state&quot;: &quot;running&quot;
+      },
+      {
+        &quot;name&quot;: &quot;dn0001&quot;,
+        &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+        &quot;state&quot;: &quot;running&quot;
+      },
+      {
+        &quot;name&quot;: &quot;dn0002&quot;,
+        &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+        &quot;state&quot;: &quot;running&quot;
+      },
+      {
+        &quot;name&quot;: &quot;gtm0001&quot;,
+        &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+        &quot;state&quot;: &quot;running&quot;
+      }
+    ]
+  }
+}</pre></details><details><summary>本地千问的工单原答</summary><pre>{
+  &quot;waiter_count&quot;: 2,
+  &quot;terminal_blocker_pids&quot;: [29615],
+  &quot;prepared_transaction_blocker&quot;: false
+}</pre></details></section><section id="handoff" class="panel"><h2>维护取得锁</h2><p>先行查询回滚后，维护事务已经获得独占锁。后续查询继续等待，链终点随之改变。</p><p class="count">等待会话 <b>1</b>　链终点 <b>维护事务 (29618)</b></p><div class="scroll" tabindex="0" aria-label="会话锁明细"><table><thead><tr><th>会话 / PID</th><th>实验表上的锁模式</th><th>授予状态</th><th>阻塞它的会话</th></tr></thead><tbody><tr><th scope="row">先行查询 <small>29615</small></th><td>—</td><td class="">无请求</td><td>—</td></tr><tr><th scope="row">维护事务 <small>29618</small></th><td>AccessExclusiveLock</td><td class="">已获得</td><td>—</td></tr><tr><th scope="row">后续查询 <small>29621</small></th><td>AccessShareLock</td><td class="waiting">等待中</td><td>维护事务 (29618)</td></tr></tbody></table></div><details><summary>原生表锁与 MCP 响应 · 实录第 36 行</summary><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;handoff&quot;,
+  &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+  &quot;native_query&quot;: &quot;SELECT COALESCE(json_agg(row_to_json(x) ORDER BY x.pid,x.mode),&#x27;[]&#x27;::json)\n                        FROM (SELECT pid,mode,granted FROM pg_catalog.pg_locks\n                              WHERE locktype=&#x27;relation&#x27; AND relation=&#x27;public.queue_demo&#x27;::regclass\n                              AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())\n                              AND pid IN (29615,29618,29621)) x&quot;,
+  &quot;native_rows&quot;: [
+    {
+      &quot;pid&quot;: 29618,
+      &quot;mode&quot;: &quot;AccessExclusiveLock&quot;,
+      &quot;granted&quot;: true
+    },
+    {
+      &quot;pid&quot;: 29621,
+      &quot;mode&quot;: &quot;AccessShareLock&quot;,
+      &quot;granted&quot;: false
+    }
+  ],
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:49.493207Z&quot;,
+    &quot;waiter_count&quot;: 1,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [
+      {
+        &quot;pid&quot;: 29621,
+        &quot;requests&quot;: [
+          {
+            &quot;lock_type&quot;: &quot;relation&quot;,
+            &quot;mode&quot;: &quot;AccessShareLock&quot;
+          }
+        ],
+        &quot;blocker_pids&quot;: [
+          29618
+        ]
+      }
+    ],
+    &quot;terminal_blocker_pids&quot;: [
+      29618
+    ],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: false
+  }
+}</pre></details></section><section id="reader_resumed" class="panel"><h2>后续查询恢复</h2><p>维护事务回滚后，后续查询读回了 7，其事务仍持有 AccessShareLock。</p><p class="count">等待会话 <b>0</b>　链终点 <b>无</b></p><div class="scroll" tabindex="0" aria-label="会话锁明细"><table><thead><tr><th>会话 / PID</th><th>实验表上的锁模式</th><th>授予状态</th><th>阻塞它的会话</th></tr></thead><tbody><tr><th scope="row">先行查询 <small>29615</small></th><td>—</td><td class="">无请求</td><td>—</td></tr><tr><th scope="row">维护事务 <small>29618</small></th><td>—</td><td class="">无请求</td><td>—</td></tr><tr><th scope="row">后续查询 <small>29621</small></th><td>AccessShareLock</td><td class="">已获得</td><td>—</td></tr></tbody></table></div><details><summary>原生表锁与 MCP 响应 · 实录第 40 行</summary><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;reader_resumed&quot;,
+  &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+  &quot;native_query&quot;: &quot;SELECT COALESCE(json_agg(row_to_json(x) ORDER BY x.pid,x.mode),&#x27;[]&#x27;::json)\n                        FROM (SELECT pid,mode,granted FROM pg_catalog.pg_locks\n                              WHERE locktype=&#x27;relation&#x27; AND relation=&#x27;public.queue_demo&#x27;::regclass\n                              AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())\n                              AND pid IN (29615,29618,29621)) x&quot;,
+  &quot;native_rows&quot;: [
+    {
+      &quot;pid&quot;: 29621,
+      &quot;mode&quot;: &quot;AccessShareLock&quot;,
+      &quot;granted&quot;: true
+    }
+  ],
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:49.512130Z&quot;,
+    &quot;waiter_count&quot;: 0,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [],
+    &quot;terminal_blocker_pids&quot;: [],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: false
+  }
+}</pre></details></section><section id="finished" class="panel"><h2>事务结束</h2><p>后续查询也已回滚，三个会话在实验表上的关系锁均已释放。</p><p class="count">等待会话 <b>0</b>　链终点 <b>无</b></p><div class="scroll" tabindex="0" aria-label="会话锁明细"><table><thead><tr><th>会话 / PID</th><th>实验表上的锁模式</th><th>授予状态</th><th>阻塞它的会话</th></tr></thead><tbody><tr><th scope="row">先行查询 <small>29615</small></th><td>—</td><td class="">无请求</td><td>—</td></tr><tr><th scope="row">维护事务 <small>29618</small></th><td>—</td><td class="">无请求</td><td>—</td></tr><tr><th scope="row">后续查询 <small>29621</small></th><td>—</td><td class="">无请求</td><td>—</td></tr></tbody></table></div><details><summary>原生表锁与 MCP 响应 · 实录第 43 行</summary><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;finished&quot;,
+  &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+  &quot;native_query&quot;: &quot;SELECT COALESCE(json_agg(row_to_json(x) ORDER BY x.pid,x.mode),&#x27;[]&#x27;::json)\n                        FROM (SELECT pid,mode,granted FROM pg_catalog.pg_locks\n                              WHERE locktype=&#x27;relation&#x27; AND relation=&#x27;public.queue_demo&#x27;::regclass\n                              AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())\n                              AND pid IN (29615,29618,29621)) x&quot;,
+  &quot;native_rows&quot;: [],
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:49.528779Z&quot;,
+    &quot;waiter_count&quot;: 0,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [],
+    &quot;terminal_blocker_pids&quot;: [],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: false
+  }
+}</pre></details></section><section class="extra"><h2>阻塞 PID 为 0 时，谁持有锁？</h2><p>已准备事务保留了独占锁。pg_locks 将持锁进程列为 null，读请求 29621 的阻塞者列表为 [0]。观察角色读到了准备事务标志，当前库的会话终点为空。实验管理员回滚对应的准备事务后，查询恢复并读到 7，准备阶段插入的 99 也随之回滚。</p><details><summary>准备与释放 · 实录第 48、61 行</summary><pre>{
+  &quot;event&quot;: &quot;prepared_wait&quot;,
+  &quot;gid&quot;: &quot;course_lock_b4c3a996ae&quot;,
+  &quot;native_query&quot;: &quot;SELECT COALESCE(json_agg(row_to_json(x) ORDER BY x.pid),&#x27;[]&#x27;::json)\n                    FROM (SELECT pid, mode, granted FROM pg_catalog.pg_locks WHERE locktype=&#x27;relation&#x27;\n                          AND relation=&#x27;public.queue_demo&#x27;::regclass AND (pid IS NULL OR pid=29621)\n                          AND database=(SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database())) x&quot;,
+  &quot;native_rows&quot;: [
+    {
+      &quot;pid&quot;: 29621,
+      &quot;mode&quot;: &quot;AccessShareLock&quot;,
+      &quot;granted&quot;: false
+    },
+    {
+      &quot;pid&quot;: null,
+      &quot;mode&quot;: &quot;AccessShareLock&quot;,
+      &quot;granted&quot;: true
+    },
+    {
+      &quot;pid&quot;: null,
+      &quot;mode&quot;: &quot;RowExclusiveLock&quot;,
+      &quot;granted&quot;: true
+    },
+    {
+      &quot;pid&quot;: null,
+      &quot;mode&quot;: &quot;AccessExclusiveLock&quot;,
+      &quot;granted&quot;: true
+    }
+  ],
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:49.551473Z&quot;,
+    &quot;waiter_count&quot;: 1,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [
+      {
+        &quot;pid&quot;: 29621,
+        &quot;requests&quot;: [
+          {
+            &quot;lock_type&quot;: &quot;relation&quot;,
+            &quot;mode&quot;: &quot;AccessShareLock&quot;
+          }
+        ],
+        &quot;blocker_pids&quot;: [
+          0
+        ]
+      }
+    ],
+    &quot;terminal_blocker_pids&quot;: [],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: true
+  }
+}
+{
+  &quot;event&quot;: &quot;prepared_released&quot;,
+  &quot;gid&quot;: &quot;course_lock_b4c3a996ae&quot;,
+  &quot;result&quot;: {
+    &quot;database&quot;: &quot;lock_lab_b4c3a996ae&quot;,
+    &quot;node&quot;: &quot;cn0001&quot;,
+    &quot;sampled_at&quot;: &quot;2026-11-27T08:01:50.741096Z&quot;,
+    &quot;waiter_count&quot;: 0,
+    &quot;truncated&quot;: false,
+    &quot;waiters&quot;: [],
+    &quot;terminal_blocker_pids&quot;: [],
+    &quot;other_blocker_pids&quot;: [],
+    &quot;prepared_transaction_blocker&quot;: false
+  }
+}</pre></details><details><summary>本地千问的工单原答</summary><pre>{
+  &quot;waiter_count&quot;: 1,
+  &quot;terminal_blocker_pids&quot;: [],
+  &quot;prepared_transaction_blocker&quot;: true
+}</pre></details></section>
+<footer>锁状态来自实验管理员对 pg_locks 的独立查询。阻塞 PID 来自受限观察角色的只读 MCP 会话。<br>
+<a href="records/locks.jsonl">完整 SQL、工具响应与清理记录</a> · <a href="../README.md#锁等待诊断">命令与复现方法</a></footer></main>
+<script>
+const links = Array.from(document.querySelectorAll('.steps a'));
+function show() {
+  const current = links.find(link => link.hash === location.hash) || links.find(link => link.hash === '#queue');
+  for (const link of links) {
+    const active = link === current;
+    document.querySelector(link.hash).hidden = !active;
+    if (active) link.setAttribute('aria-current','step'); else link.removeAttribute('aria-current');
+  }
+}
+for (const link of links) link.addEventListener('click', e => {
+  if (e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  if (location.hash !== link.hash) history.pushState(null,'',link.hash);
+  show();
+});
+window.addEventListener('hashchange',show);
+window.addEventListener('popstate',show);
+show();
+</script></body></html>

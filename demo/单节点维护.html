@@ -1,0 +1,1463 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巡检变更分析 · OpenTenBase</title>
+<style>
+:root{--ink:#162f31;--muted:#526668;--line:#ccd7d3;--sea:#12665c;--stop:#b6562b;--wash:#f3f5f0}
+*{box-sizing:border-box}body{margin:0;background:var(--wash);color:var(--ink);font:16px/1.55 "Inter","PingFang SC","Microsoft YaHei",sans-serif}
+header{background:#102f32;color:#edf7ef;border-bottom:5px solid #68ae96}.wrap{max-width:1220px;margin:auto;padding:0 40px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:17px 0;border-bottom:1px solid #436264}.top strong{letter-spacing:.02em;font:600 19px/1.2 "Inter",Arial,sans-serif}.top span{color:#b8cdc6;font-size:14px}
+.hero{padding:31px 0 34px}.hero h1{font-size:clamp(33px,4.5vw,55px);line-height:1.16;letter-spacing:-.045em;margin:0 0 12px}.hero p{color:#d2dfd7;margin:0}
+main.wrap{display:grid;grid-template-columns:205px minmax(0,1fr);gap:33px;padding-top:30px;padding-bottom:44px}aside{align-self:start;position:sticky;top:20px}fieldset{margin:0;padding:0;border:0}legend,h3{font-size:17px;font-weight:650}legend{margin-bottom:12px}label{display:block;position:relative;cursor:pointer}label input{position:absolute;opacity:0}
+label span{display:flex;justify-content:space-between;padding:12px 14px;margin:3px 0;border-radius:5px}label b{visibility:hidden}input:checked+span{background:var(--sea);color:white}input:checked+span b{visibility:visible}input:focus-visible+span,summary:focus-visible,a:focus-visible{outline:3px solid #cc842d;outline-offset:2px}
+aside nav{border-top:1px solid var(--line);margin-top:20px;padding:12px 14px}aside nav a{display:block;margin:8px 0;font-size:14px}a{color:var(--sea);text-underline-offset:3px}.case{background:white;border:1px solid var(--line);border-radius:9px;padding:24px 27px}.casehead{display:flex;align-items:center;justify-content:space-between;gap:12px}.path,small,.source,.legend{font-size:13px;color:var(--muted)}.path span{margin:0 6px}h2{font-size:clamp(25px,3vw,34px);margin:3px 0 0;letter-spacing:-.035em}.verdict{font-size:14px;font-weight:600;background:#e7f2ec;border-radius:4px;padding:4px 9px;white-space:nowrap}
+h3{margin:24px 0 9px}.overview{display:grid;grid-template-columns:1.25fr 1fr;gap:22px;border-block:1px solid var(--line);margin-top:18px;padding:18px 0}.overview h3,.export h3{margin:0 0 9px}.chartrow{display:grid;grid-template-columns:2.3em 1fr 5.6em;align-items:center;gap:8px;margin:7px 0;font-size:14px}.chartrow b{font-size:13px;font-variant-numeric:tabular-nums}.bar{display:flex;background:#dde5df;height:13px;border-radius:3px;overflow:hidden}.running{background:#287f6a}.stopped{background:#c17645}.unknown{background:#929d97}.legend{display:flex;gap:12px}.legend span:before{display:inline-block;content:"";background:#287f6a;width:8px;height:8px;margin-right:5px}.legend span+span:before{background:#c17645}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:15px;align-items:center}.metric{padding-left:15px;border-left:1px solid var(--line)}.metric span,.metric small,.metric strong{display:block}.metric span{font-size:13px;color:var(--muted)}.metric strong{font-size:19px;margin:6px 0}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}th,td{text-align:left;border-bottom:1px solid #dee5df;padding:10px 9px}thead{background:#f3f6f2;color:var(--muted)}tbody th,code,pre{font-family:"IBM Plex Mono",Menlo,Consolas,monospace}tbody th{font-weight:600}.blank,.notice{padding:10px 14px;background:#f1f5f0}.notice{border-left:3px solid var(--stop);background:#fbf2e8}
+details{border-top:1px solid #dce4df}summary{cursor:pointer;padding:10px 0;font-size:14px}summary small{margin-left:12px}pre{background:#172f32;color:#f1f6ee;font-size:13px;padding:14px;overflow:auto;max-height:40vh}.source{margin:4px 0 10px}.export{border-top:1px solid var(--line);margin-top:20px;padding-top:17px}.export code{font-size:13px;overflow-wrap:anywhere}.downloads{display:flex;flex-wrap:wrap;gap:9px;margin-top:13px}.download{padding:5px 10px;border:1px solid #9eb9af;text-decoration:none;border-radius:4px;font-size:13px}.download:hover{background:#edf5ee}.case[hidden]{display:none}
+@media(max-width:850px){main.wrap{grid-template-columns:minmax(0,1fr);gap:15px}aside{position:static}fieldset{display:flex;flex-wrap:wrap;gap:4px}label span{padding:7px 12px}label b{display:none}aside nav{display:flex;flex-wrap:wrap;gap:15px;margin:8px 0 0;padding:6px 0 0}aside nav a{margin:0}.wrap{padding-inline:20px}}
+@media(max-width:590px){.wrap{padding-inline:13px}.hero{padding:23px 0}.top strong{font-size:17px}.case{padding:17px 13px}.overview{grid-template-columns:1fr}.metric{padding-left:10px}.verdict{font-size:12px}main.wrap{padding-top:16px}legend{margin-bottom:4px}label span{font-size:14px}}
+@media(max-width:590px){th,td{padding:8px 5px;font-size:13px}.case>.scroll td:last-child{white-space:normal}}
+@media print{aside,.downloads{display:none!important}.case[hidden]{display:block}main.wrap{display:block}.case{break-before:page}.case:first-child{break-before:auto}}
+.review-metrics{margin:20px 0}.review-metrics .metric strong{margin:2px 0}
+.order-picker{margin:15px 0;padding-block:10px;border-block:1px solid var(--line)}select{font:inherit;margin:4px 0 4px 12px;padding:3px 6px;color:var(--ink);max-width:100%}.order .casehead h3{margin:12px 0}.violated{background:#fbebdf;color:#814019}.inconclusive{background:#f7edc8;color:#655012}
+</style></head><body>
+<header><div class="wrap"><div class="top"><strong>OpenTenBase</strong><span>V5.21 · course_lab</span></div>
+<div class="hero"><h1>巡检变更分析</h1><p>从三次巡检复核单节点维护，也可以逐对检查控制面状态与目录登记的变化。</p></div></div></header>
+<main class="wrap"><aside><fieldset><legend>选择对照场景</legend><label><input type="radio" name="case" value="0" checked><span>单节点维护验收<b aria-hidden="true">↗</b></span></label><label><input type="radio" name="case" value="1"><span>停止数据节点<b aria-hidden="true">↗</b></span></label><label><input type="radio" name="case" value="2"><span>恢复数据节点<b aria-hidden="true">↗</b></span></label><label><input type="radio" name="case" value="3"><span>核对维护前后<b aria-hidden="true">↗</b></span></label><label><input type="radio" name="case" value="4"><span>停止整个实例<b aria-hidden="true">↗</b></span></label></fieldset>
+<nav aria-label="相关资料"><a href="分片落点.html">分片行数与逐行核对</a><a href="真实集群验收.md">真实集群验收报告</a><a href="运维演示字幕.html">基础运维中文字幕</a></nav></aside><div><section class="case" aria-labelledby="review-heading"><h2 id="review-heading">单节点维护验收</h2>
+<p>维护前后均为四个节点运行。可切换工单目标，也可查看同次停机中只有 CN 目录连接的观察者能确认什么。</p>
+<label class="order-picker" for="review-node">选择验收条件
+<select id="review-node"><option value="dn0002">实际维护 DN</option><option value="cn0001">改为核对 CN</option><option value="catalog-only">中途仅采集 SQL 目录</option></select></label><article class="order" data-node="dn0002">
+<div class="casehead"><h3>工单目标 <code>dn0002</code></h3><span class="verdict met">符合</span></div>
+<h3>目标节点的三次观测</h3><div class="scroll"><table><thead><tr><th>巡检阶段</th><th>计划状态</th><th>实测状态</th><th>原始记录</th></tr></thead>
+<tbody><tr><th>维护前</th><td>运行</td><td>运行</td><td>第 4 行</td></tr><tr><th>停机后</th><td>停止</td><td>停止</td><td>第 7 行</td></tr><tr><th>恢复后</th><td>运行</td><td>运行</td><td>第 11 行</td></tr></tbody></table></div>
+<p class="source"><a href="records/maintenance-check.jsonl">查看本次 OpenTenBase V5.21 巡检与三次验收</a></p>
+<div class="metrics review-metrics"><div class="metric"><span>其他控制节点</span><strong>符合</strong><small>3 个端点 · 3/3 次明细 · 0 项异常</small></div><div class="metric"><span>SQL 目录登记</span><strong>符合</strong><small>4 个端点 · 3/3 次明细 · 0 项异常</small></div></div>
+<p>以上结论覆盖三次采样。两次巡检之间的服务可用性和停机时长需要连续观测。</p>
+<details><summary>查看三项判定及端点证据</summary><pre>{
+  &quot;verdict&quot;: &quot;met&quot;,
+  &quot;node&quot;: &quot;dn0002&quot;,
+  &quot;instances&quot;: {
+    &quot;before&quot;: &quot;course_lab&quot;,
+    &quot;during&quot;: &quot;course_lab&quot;,
+    &quot;after&quot;: &quot;course_lab&quot;
+  },
+  &quot;coverage&quot;: {
+    &quot;control&quot;: {
+      &quot;before&quot;: &quot;available&quot;,
+      &quot;during&quot;: &quot;available&quot;,
+      &quot;after&quot;: &quot;available&quot;
+    },
+    &quot;catalog&quot;: {
+      &quot;before&quot;: &quot;available&quot;,
+      &quot;during&quot;: &quot;available&quot;,
+      &quot;after&quot;: &quot;available&quot;
+    }
+  },
+  &quot;checks&quot;: {
+    &quot;target_cycle&quot;: {
+      &quot;verdict&quot;: &quot;met&quot;,
+      &quot;phases&quot;: {
+        &quot;before&quot;: {
+          &quot;expected&quot;: &quot;running&quot;,
+          &quot;matches&quot;: [
+            {
+              &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+              &quot;state&quot;: &quot;running&quot;
+            }
+          ],
+          &quot;summary&quot;: {
+            &quot;state&quot;: &quot;running&quot;,
+            &quot;total&quot;: 4,
+            &quot;running&quot;: 4,
+            &quot;stopped&quot;: 0,
+            &quot;unknown&quot;: 0
+          }
+        },
+        &quot;during&quot;: {
+          &quot;expected&quot;: &quot;stopped&quot;,
+          &quot;matches&quot;: [
+            {
+              &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+              &quot;state&quot;: &quot;stopped&quot;
+            }
+          ],
+          &quot;summary&quot;: {
+            &quot;state&quot;: &quot;degraded&quot;,
+            &quot;total&quot;: 4,
+            &quot;running&quot;: 3,
+            &quot;stopped&quot;: 1,
+            &quot;unknown&quot;: 0
+          }
+        },
+        &quot;after&quot;: {
+          &quot;expected&quot;: &quot;running&quot;,
+          &quot;matches&quot;: [
+            {
+              &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+              &quot;state&quot;: &quot;running&quot;
+            }
+          ],
+          &quot;summary&quot;: {
+            &quot;state&quot;: &quot;running&quot;,
+            &quot;total&quot;: 4,
+            &quot;running&quot;: 4,
+            &quot;stopped&quot;: 0,
+            &quot;unknown&quot;: 0
+          }
+        }
+      }
+    },
+    &quot;other_control_nodes&quot;: {
+      &quot;verdict&quot;: &quot;met&quot;,
+      &quot;observed_endpoints&quot;: 3,
+      &quot;exceptions&quot;: []
+    },
+    &quot;catalog&quot;: {
+      &quot;verdict&quot;: &quot;met&quot;,
+      &quot;observed_endpoints&quot;: 4,
+      &quot;exceptions&quot;: []
+    }
+  }
+}</pre></details>
+<div class="export"><h3>用安装后的 CLI 复核</h3><code>otbctl invoke &lt; maintenance-dn0002.json</code>
+<div class="downloads"><a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22operation%22%3A%20%22maintenance-check%22%2C%0A%20%20%22arguments%22%3A%20%7B%0A%20%20%20%20%22node%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%22before%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22during%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22degraded%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22running%22%3A%203%2C%0A%20%20%20%20%20%20%20%20%20%20%22stopped%22%3A%201%2C%0A%20%20%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22after%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%0A%20%20%7D%0A%7D%0A" download="maintenance-dn0002.json">下载本工单请求 ↓</a></div></div></article><article class="order" data-node="cn0001">
+<div class="casehead"><h3>工单目标 <code>cn0001</code></h3><span class="verdict violated">不符合</span></div>
+<h3>目标节点的三次观测</h3><div class="scroll"><table><thead><tr><th>巡检阶段</th><th>计划状态</th><th>实测状态</th><th>原始记录</th></tr></thead>
+<tbody><tr><th>维护前</th><td>运行</td><td>运行</td><td>第 4 行</td></tr><tr><th>停机后</th><td>停止</td><td>运行</td><td>第 7 行</td></tr><tr><th>恢复后</th><td>运行</td><td>运行</td><td>第 11 行</td></tr></tbody></table></div>
+<p class="source"><a href="records/maintenance-check.jsonl">查看本次 OpenTenBase V5.21 巡检与三次验收</a></p>
+<div class="metrics review-metrics"><div class="metric"><span>其他控制节点</span><strong>不符合</strong><small>3 个端点 · 3/3 次明细 · 1 项异常</small></div><div class="metric"><span>SQL 目录登记</span><strong>符合</strong><small>4 个端点 · 3/3 次明细 · 0 项异常</small></div></div>
+<p>以上结论覆盖三次采样。两次巡检之间的服务可用性和停机时长需要连续观测。</p>
+<details><summary>查看三项判定及端点证据</summary><pre>{
+  &quot;verdict&quot;: &quot;violated&quot;,
+  &quot;node&quot;: &quot;cn0001&quot;,
+  &quot;instances&quot;: {
+    &quot;before&quot;: &quot;course_lab&quot;,
+    &quot;during&quot;: &quot;course_lab&quot;,
+    &quot;after&quot;: &quot;course_lab&quot;
+  },
+  &quot;coverage&quot;: {
+    &quot;control&quot;: {
+      &quot;before&quot;: &quot;available&quot;,
+      &quot;during&quot;: &quot;available&quot;,
+      &quot;after&quot;: &quot;available&quot;
+    },
+    &quot;catalog&quot;: {
+      &quot;before&quot;: &quot;available&quot;,
+      &quot;during&quot;: &quot;available&quot;,
+      &quot;after&quot;: &quot;available&quot;
+    }
+  },
+  &quot;checks&quot;: {
+    &quot;target_cycle&quot;: {
+      &quot;verdict&quot;: &quot;violated&quot;,
+      &quot;phases&quot;: {
+        &quot;before&quot;: {
+          &quot;expected&quot;: &quot;running&quot;,
+          &quot;matches&quot;: [
+            {
+              &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+              &quot;state&quot;: &quot;running&quot;
+            }
+          ],
+          &quot;summary&quot;: {
+            &quot;state&quot;: &quot;running&quot;,
+            &quot;total&quot;: 4,
+            &quot;running&quot;: 4,
+            &quot;stopped&quot;: 0,
+            &quot;unknown&quot;: 0
+          }
+        },
+        &quot;during&quot;: {
+          &quot;expected&quot;: &quot;stopped&quot;,
+          &quot;matches&quot;: [
+            {
+              &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+              &quot;state&quot;: &quot;running&quot;
+            }
+          ],
+          &quot;summary&quot;: {
+            &quot;state&quot;: &quot;degraded&quot;,
+            &quot;total&quot;: 4,
+            &quot;running&quot;: 3,
+            &quot;stopped&quot;: 1,
+            &quot;unknown&quot;: 0
+          }
+        },
+        &quot;after&quot;: {
+          &quot;expected&quot;: &quot;running&quot;,
+          &quot;matches&quot;: [
+            {
+              &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+              &quot;state&quot;: &quot;running&quot;
+            }
+          ],
+          &quot;summary&quot;: {
+            &quot;state&quot;: &quot;running&quot;,
+            &quot;total&quot;: 4,
+            &quot;running&quot;: 4,
+            &quot;stopped&quot;: 0,
+            &quot;unknown&quot;: 0
+          }
+        }
+      }
+    },
+    &quot;other_control_nodes&quot;: {
+      &quot;verdict&quot;: &quot;violated&quot;,
+      &quot;observed_endpoints&quot;: 3,
+      &quot;exceptions&quot;: [
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;observations&quot;: {
+            &quot;before&quot;: &quot;running&quot;,
+            &quot;during&quot;: &quot;stopped&quot;,
+            &quot;after&quot;: &quot;running&quot;
+          },
+          &quot;verdict&quot;: &quot;violated&quot;
+        }
+      ]
+    },
+    &quot;catalog&quot;: {
+      &quot;verdict&quot;: &quot;met&quot;,
+      &quot;observed_endpoints&quot;: 4,
+      &quot;exceptions&quot;: []
+    }
+  }
+}</pre></details>
+<div class="export"><h3>用安装后的 CLI 复核</h3><code>otbctl invoke &lt; maintenance-cn0001.json</code>
+<div class="downloads"><a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22operation%22%3A%20%22maintenance-check%22%2C%0A%20%20%22arguments%22%3A%20%7B%0A%20%20%20%20%22node%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%22before%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22during%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22degraded%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22running%22%3A%203%2C%0A%20%20%20%20%20%20%20%20%20%20%22stopped%22%3A%201%2C%0A%20%20%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22after%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%0A%20%20%7D%0A%7D%0A" download="maintenance-cn0001.json">下载本工单请求 ↓</a></div></div></article><article class="order" data-node="catalog-only">
+<div class="casehead"><h3>工单目标 <code>dn0002</code></h3><span class="verdict inconclusive">证据不足</span></div>
+<h3>目标节点的三次观测</h3><div class="scroll"><table><thead><tr><th>巡检阶段</th><th>计划状态</th><th>实测状态</th><th>原始记录</th></tr></thead>
+<tbody><tr><th>维护前</th><td>运行</td><td>运行</td><td>第 4 行</td></tr><tr><th>停机后</th><td>停止</td><td>控制面不可用</td><td>第 8 行</td></tr><tr><th>恢复后</th><td>运行</td><td>运行</td><td>第 11 行</td></tr></tbody></table></div>
+<p class="source"><a href="records/maintenance-check.jsonl">查看本次 OpenTenBase V5.21 巡检与三次验收</a></p>
+<div class="metrics review-metrics"><div class="metric"><span>其他控制节点</span><strong>证据不足</strong><small>3 个端点 · 2/3 次明细 · 0 项异常</small></div><div class="metric"><span>SQL 目录登记</span><strong>符合</strong><small>4 个端点 · 3/3 次明细 · 0 项异常</small></div></div>
+<p>以上结论覆盖三次采样。两次巡检之间的服务可用性和停机时长需要连续观测。</p>
+<details><summary>查看三项判定及端点证据</summary><pre>{
+  &quot;verdict&quot;: &quot;inconclusive&quot;,
+  &quot;node&quot;: &quot;dn0002&quot;,
+  &quot;instances&quot;: {
+    &quot;before&quot;: &quot;course_lab&quot;,
+    &quot;during&quot;: null,
+    &quot;after&quot;: &quot;course_lab&quot;
+  },
+  &quot;coverage&quot;: {
+    &quot;control&quot;: {
+      &quot;before&quot;: &quot;available&quot;,
+      &quot;during&quot;: &quot;unavailable&quot;,
+      &quot;after&quot;: &quot;available&quot;
+    },
+    &quot;catalog&quot;: {
+      &quot;before&quot;: &quot;available&quot;,
+      &quot;during&quot;: &quot;available&quot;,
+      &quot;after&quot;: &quot;available&quot;
+    }
+  },
+  &quot;checks&quot;: {
+    &quot;target_cycle&quot;: {
+      &quot;verdict&quot;: &quot;inconclusive&quot;,
+      &quot;phases&quot;: {
+        &quot;before&quot;: {
+          &quot;expected&quot;: &quot;running&quot;,
+          &quot;matches&quot;: [
+            {
+              &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+              &quot;state&quot;: &quot;running&quot;
+            }
+          ],
+          &quot;summary&quot;: {
+            &quot;state&quot;: &quot;running&quot;,
+            &quot;total&quot;: 4,
+            &quot;running&quot;: 4,
+            &quot;stopped&quot;: 0,
+            &quot;unknown&quot;: 0
+          }
+        },
+        &quot;during&quot;: {
+          &quot;expected&quot;: &quot;stopped&quot;,
+          &quot;matches&quot;: null,
+          &quot;summary&quot;: null
+        },
+        &quot;after&quot;: {
+          &quot;expected&quot;: &quot;running&quot;,
+          &quot;matches&quot;: [
+            {
+              &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+              &quot;state&quot;: &quot;running&quot;
+            }
+          ],
+          &quot;summary&quot;: {
+            &quot;state&quot;: &quot;running&quot;,
+            &quot;total&quot;: 4,
+            &quot;running&quot;: 4,
+            &quot;stopped&quot;: 0,
+            &quot;unknown&quot;: 0
+          }
+        }
+      }
+    },
+    &quot;other_control_nodes&quot;: {
+      &quot;verdict&quot;: &quot;inconclusive&quot;,
+      &quot;observed_endpoints&quot;: 3,
+      &quot;exceptions&quot;: []
+    },
+    &quot;catalog&quot;: {
+      &quot;verdict&quot;: &quot;met&quot;,
+      &quot;observed_endpoints&quot;: 4,
+      &quot;exceptions&quot;: []
+    }
+  }
+}</pre></details>
+<div class="export"><h3>用安装后的 CLI 复核</h3><code>otbctl invoke &lt; maintenance-catalog-only.json</code>
+<div class="downloads"><a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22operation%22%3A%20%22maintenance-check%22%2C%0A%20%20%22arguments%22%3A%20%7B%0A%20%20%20%20%22node%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%22before%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22during%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20false%2C%0A%20%20%20%20%20%20%20%20%20%20%22error%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22code%22%3A%20%22config%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22message%22%3A%20%22%E8%AF%B7%E9%85%8D%E7%BD%AE%20OTB_CTL_CONFIG%22%0A%20%20%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20null%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20null%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20null%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20null%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22after%22%3A%20%7B%0A%20%20%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%5D%0A%20%20%20%20%7D%0A%20%20%7D%0A%7D%0A" download="maintenance-catalog-only.json">下载本工单请求 ↓</a></div></div></article></section>
+<section class="case" id="case-0" aria-labelledby="title-0">
+<div class="casehead"><div><div class="path">维护前 <span>→</span> DN 已停止</div>
+<h2 id="title-0">停止数据节点</h2></div><span class="verdict">观测到变化</span></div>
+<div class="overview"><div class="chart"><h3>节点运行情况</h3><div class="chartrow"><span>基线</span><div class="bar" aria-hidden="true"><i class="running" style="flex:4"></i></div><b>4/4 运行</b></div><div class="chartrow"><span>对照</span><div class="bar" aria-hidden="true"><i class="running" style="flex:3"></i><i class="stopped" style="flex:1"></i></div><b>3/4 运行</b></div>
+<div class="legend"><span>运行</span><span>停止</span></div></div><div class="metrics"><div class="metric"><span>控制面</span><strong>1 条变化</strong><small>可见 → 可见</small></div><div class="metric"><span>SQL 目录</span><strong>0 条变化</strong><small>可见 → 可见</small></div></div></div>
+<h3>节点差异</h3><div class="scroll"><table><thead><tr><th>节点</th><th>端点</th><th>来源</th><th>观测变化</th></tr></thead><tbody><tr><th>dn0002</th><td><code>127.0.0.1:11009</code></td><td>控制面</td><td>运行 → <b>停止</b></td></tr></tbody></table></div><details><summary>查看对照时刻的节点清单</summary><div class="scroll"><table><thead><tr><th>节点</th><th>端点</th><th>状态</th><th>类型</th><th>观测来源</th></tr></thead><tbody><tr><th>cn0001</th><td><code>127.0.0.1:11003</code></td><td>运行</td><td>C</td><td>控制面、SQL 目录</td></tr><tr><th>dn0001</th><td><code>127.0.0.1:11006</code></td><td>运行</td><td>D</td><td>控制面、SQL 目录</td></tr><tr><th>dn0002</th><td><code>127.0.0.1:11009</code></td><td>停止</td><td>D</td><td>控制面、SQL 目录</td></tr><tr><th>gtm0001</th><td><code>127.0.0.1:11000</code></td><td>运行</td><td>G</td><td>控制面、SQL 目录</td></tr></tbody></table></div></details><h3>原始请求与响应</h3><p class="source">原始采集文件 <a href="records/maintenance.jsonl">maintenance.jsonl</a></p><details><summary><code>otbctl inspect</code><small>行 10</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;inspect&quot;,
+  &quot;arguments&quot;: {},
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 4,
+          &quot;stopped&quot;: 0,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: true,
+          &quot;count&quot;: 4
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;C&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;G&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details><details><summary><code>otbctl stop --node dn0002</code><small>行 11</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;stop&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;preview&quot;,
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;command&quot;: [
+        &quot;opentenbase_ctl&quot;,
+        &quot;stop&quot;,
+        &quot;-c&quot;,
+        &quot;&lt;OTB_CTL_CONFIG&gt;&quot;,
+        &quot;-n&quot;,
+        &quot;dn0002&quot;
+      ]
+    }
+  }
+}</pre></details><details><summary><code>otbctl stop --node dn0002 --apply</code><small>行 12</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;stop&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;,
+    &quot;apply&quot;: true
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;applied&quot;,
+      &quot;native&quot;: {
+        &quot;total&quot;: 1,
+        &quot;success&quot;: 1,
+        &quot;failed&quot;: 0
+      },
+      &quot;status&quot;: {
+        &quot;state&quot;: &quot;degraded&quot;,
+        &quot;total&quot;: 4,
+        &quot;running&quot;: 3,
+        &quot;stopped&quot;: 1,
+        &quot;unknown&quot;: 0,
+        &quot;instance&quot;: &quot;course_lab&quot;,
+        &quot;version&quot;: &quot;v5.21&quot;,
+        &quot;nodes&quot;: [
+          {
+            &quot;name&quot;: &quot;cn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0002&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          },
+          {
+            &quot;name&quot;: &quot;gtm0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          }
+        ]
+      },
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;
+    }
+  }
+}</pre></details><details><summary><code>otbctl inspect</code><small>行 13</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;inspect&quot;,
+  &quot;arguments&quot;: {},
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;degraded&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 3,
+          &quot;stopped&quot;: 1,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: true,
+          &quot;count&quot;: 4
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;C&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;stopped&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;G&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details><details><summary><code>otbctl stop --node dn0002 --apply</code><small>行 14</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;stop&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;,
+    &quot;apply&quot;: true
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;unchanged&quot;,
+      &quot;status&quot;: {
+        &quot;state&quot;: &quot;degraded&quot;,
+        &quot;total&quot;: 4,
+        &quot;running&quot;: 3,
+        &quot;stopped&quot;: 1,
+        &quot;unknown&quot;: 0,
+        &quot;instance&quot;: &quot;course_lab&quot;,
+        &quot;version&quot;: &quot;v5.21&quot;,
+        &quot;nodes&quot;: [
+          {
+            &quot;name&quot;: &quot;cn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0002&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          },
+          {
+            &quot;name&quot;: &quot;gtm0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          }
+        ]
+      },
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;
+    }
+  }
+}</pre></details>
+<div class="export"><div><h3>用 CLI 复核</h3><code>otbctl compare --before before.json --after after.json</code></div>
+<div class="downloads"><a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22inspect%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="before.json">基线 JSON ↓</a> <a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22inspect%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22degraded%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%203%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%201%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="after.json">对照 JSON ↓</a> <a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22compare%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22verdict%22%3A%20%22changed%22%2C%0A%20%20%20%20%22instance%22%3A%20%7B%0A%20%20%20%20%20%20%22before%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%22after%22%3A%20%22course_lab%22%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22coverage%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22comparable%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22comparable%22%3A%20true%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22control_summary%22%3A%20%7B%0A%20%20%20%20%20%20%22before%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22after%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22degraded%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%203%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%201%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22changes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22source%22%3A%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%22kind%22%3A%20%22state_changed%22%2C%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22stopped%22%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="comparison.json">比较结果 ↓</a></div></div></section>
+<section class="case" id="case-1" aria-labelledby="title-1">
+<div class="casehead"><div><div class="path">DN 已停止 <span>→</span> DN 已恢复</div>
+<h2 id="title-1">恢复数据节点</h2></div><span class="verdict">观测到变化</span></div>
+<div class="overview"><div class="chart"><h3>节点运行情况</h3><div class="chartrow"><span>基线</span><div class="bar" aria-hidden="true"><i class="running" style="flex:3"></i><i class="stopped" style="flex:1"></i></div><b>3/4 运行</b></div><div class="chartrow"><span>对照</span><div class="bar" aria-hidden="true"><i class="running" style="flex:4"></i></div><b>4/4 运行</b></div>
+<div class="legend"><span>运行</span><span>停止</span></div></div><div class="metrics"><div class="metric"><span>控制面</span><strong>1 条变化</strong><small>可见 → 可见</small></div><div class="metric"><span>SQL 目录</span><strong>0 条变化</strong><small>可见 → 可见</small></div></div></div>
+<h3>节点差异</h3><div class="scroll"><table><thead><tr><th>节点</th><th>端点</th><th>来源</th><th>观测变化</th></tr></thead><tbody><tr><th>dn0002</th><td><code>127.0.0.1:11009</code></td><td>控制面</td><td>停止 → <b>运行</b></td></tr></tbody></table></div><details><summary>查看对照时刻的节点清单</summary><div class="scroll"><table><thead><tr><th>节点</th><th>端点</th><th>状态</th><th>类型</th><th>观测来源</th></tr></thead><tbody><tr><th>cn0001</th><td><code>127.0.0.1:11003</code></td><td>运行</td><td>C</td><td>控制面、SQL 目录</td></tr><tr><th>dn0001</th><td><code>127.0.0.1:11006</code></td><td>运行</td><td>D</td><td>控制面、SQL 目录</td></tr><tr><th>dn0002</th><td><code>127.0.0.1:11009</code></td><td>运行</td><td>D</td><td>控制面、SQL 目录</td></tr><tr><th>gtm0001</th><td><code>127.0.0.1:11000</code></td><td>运行</td><td>G</td><td>控制面、SQL 目录</td></tr></tbody></table></div></details><h3>原始请求与响应</h3><p class="source">原始采集文件 <a href="records/maintenance.jsonl">maintenance.jsonl</a></p><details><summary><code>otbctl inspect</code><small>行 13</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;inspect&quot;,
+  &quot;arguments&quot;: {},
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;degraded&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 3,
+          &quot;stopped&quot;: 1,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: true,
+          &quot;count&quot;: 4
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;C&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;stopped&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;G&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details><details><summary><code>otbctl stop --node dn0002 --apply</code><small>行 14</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;stop&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;,
+    &quot;apply&quot;: true
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;unchanged&quot;,
+      &quot;status&quot;: {
+        &quot;state&quot;: &quot;degraded&quot;,
+        &quot;total&quot;: 4,
+        &quot;running&quot;: 3,
+        &quot;stopped&quot;: 1,
+        &quot;unknown&quot;: 0,
+        &quot;instance&quot;: &quot;course_lab&quot;,
+        &quot;version&quot;: &quot;v5.21&quot;,
+        &quot;nodes&quot;: [
+          {
+            &quot;name&quot;: &quot;cn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0002&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          },
+          {
+            &quot;name&quot;: &quot;gtm0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          }
+        ]
+      },
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;
+    }
+  }
+}</pre></details><details><summary><code>otbctl start --node dn0002 --apply</code><small>行 15</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;start&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;,
+    &quot;apply&quot;: true
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;start&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;applied&quot;,
+      &quot;native&quot;: {
+        &quot;total&quot;: 1,
+        &quot;success&quot;: 1,
+        &quot;failed&quot;: 0
+      },
+      &quot;status&quot;: {
+        &quot;state&quot;: &quot;running&quot;,
+        &quot;total&quot;: 4,
+        &quot;running&quot;: 4,
+        &quot;stopped&quot;: 0,
+        &quot;unknown&quot;: 0,
+        &quot;instance&quot;: &quot;course_lab&quot;,
+        &quot;version&quot;: &quot;v5.21&quot;,
+        &quot;nodes&quot;: [
+          {
+            &quot;name&quot;: &quot;cn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0002&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;gtm0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          }
+        ]
+      },
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;
+    }
+  }
+}</pre></details><details><summary><code>otbctl inspect</code><small>行 16</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;inspect&quot;,
+  &quot;arguments&quot;: {},
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 4,
+          &quot;stopped&quot;: 0,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: true,
+          &quot;count&quot;: 4
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;C&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;G&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details><details><summary><code>恢复后的 DN 直接查询</code><small>行 17</small></summary><pre>{
+  &quot;event&quot;: &quot;restored&quot;,
+  &quot;node&quot;: &quot;dn0002&quot;,
+  &quot;direct_sql&quot;: 1
+}</pre></details>
+<div class="export"><div><h3>用 CLI 复核</h3><code>otbctl compare --before before.json --after after.json</code></div>
+<div class="downloads"><a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22inspect%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22degraded%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%203%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%201%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="before.json">基线 JSON ↓</a> <a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22inspect%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="after.json">对照 JSON ↓</a> <a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22compare%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22verdict%22%3A%20%22changed%22%2C%0A%20%20%20%20%22instance%22%3A%20%7B%0A%20%20%20%20%20%20%22before%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%22after%22%3A%20%22course_lab%22%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22coverage%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22comparable%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22comparable%22%3A%20true%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22control_summary%22%3A%20%7B%0A%20%20%20%20%20%20%22before%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22degraded%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%203%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%201%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22after%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22changes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22source%22%3A%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%22kind%22%3A%20%22state_changed%22%2C%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22running%22%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="comparison.json">比较结果 ↓</a></div></div></section>
+<section class="case" id="case-2" aria-labelledby="title-2">
+<div class="casehead"><div><div class="path">维护前 <span>→</span> DN 已恢复</div>
+<h2 id="title-2">核对维护前后</h2></div><span class="verdict">两次观测一致</span></div>
+<div class="overview"><div class="chart"><h3>节点运行情况</h3><div class="chartrow"><span>基线</span><div class="bar" aria-hidden="true"><i class="running" style="flex:4"></i></div><b>4/4 运行</b></div><div class="chartrow"><span>对照</span><div class="bar" aria-hidden="true"><i class="running" style="flex:4"></i></div><b>4/4 运行</b></div>
+<div class="legend"><span>运行</span><span>停止</span></div></div><div class="metrics"><div class="metric"><span>控制面</span><strong>0 条变化</strong><small>可见 → 可见</small></div><div class="metric"><span>SQL 目录</span><strong>0 条变化</strong><small>可见 → 可见</small></div></div></div>
+<h3>节点差异</h3><p class="blank">可比来源中没有节点变化。</p><details><summary>查看对照时刻的节点清单</summary><div class="scroll"><table><thead><tr><th>节点</th><th>端点</th><th>状态</th><th>类型</th><th>观测来源</th></tr></thead><tbody><tr><th>cn0001</th><td><code>127.0.0.1:11003</code></td><td>运行</td><td>C</td><td>控制面、SQL 目录</td></tr><tr><th>dn0001</th><td><code>127.0.0.1:11006</code></td><td>运行</td><td>D</td><td>控制面、SQL 目录</td></tr><tr><th>dn0002</th><td><code>127.0.0.1:11009</code></td><td>运行</td><td>D</td><td>控制面、SQL 目录</td></tr><tr><th>gtm0001</th><td><code>127.0.0.1:11000</code></td><td>运行</td><td>G</td><td>控制面、SQL 目录</td></tr></tbody></table></div></details><h3>原始请求与响应</h3><p class="source">原始采集文件 <a href="records/maintenance.jsonl">maintenance.jsonl</a></p><details><summary><code>otbctl inspect</code><small>行 10</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;inspect&quot;,
+  &quot;arguments&quot;: {},
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 4,
+          &quot;stopped&quot;: 0,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: true,
+          &quot;count&quot;: 4
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;C&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;G&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details><details><summary><code>otbctl stop --node dn0002</code><small>行 11</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;stop&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;preview&quot;,
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;command&quot;: [
+        &quot;opentenbase_ctl&quot;,
+        &quot;stop&quot;,
+        &quot;-c&quot;,
+        &quot;&lt;OTB_CTL_CONFIG&gt;&quot;,
+        &quot;-n&quot;,
+        &quot;dn0002&quot;
+      ]
+    }
+  }
+}</pre></details><details><summary><code>otbctl stop --node dn0002 --apply</code><small>行 12</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;stop&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;,
+    &quot;apply&quot;: true
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;applied&quot;,
+      &quot;native&quot;: {
+        &quot;total&quot;: 1,
+        &quot;success&quot;: 1,
+        &quot;failed&quot;: 0
+      },
+      &quot;status&quot;: {
+        &quot;state&quot;: &quot;degraded&quot;,
+        &quot;total&quot;: 4,
+        &quot;running&quot;: 3,
+        &quot;stopped&quot;: 1,
+        &quot;unknown&quot;: 0,
+        &quot;instance&quot;: &quot;course_lab&quot;,
+        &quot;version&quot;: &quot;v5.21&quot;,
+        &quot;nodes&quot;: [
+          {
+            &quot;name&quot;: &quot;cn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0002&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          },
+          {
+            &quot;name&quot;: &quot;gtm0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          }
+        ]
+      },
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;
+    }
+  }
+}</pre></details><details><summary><code>otbctl inspect</code><small>行 13</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;inspect&quot;,
+  &quot;arguments&quot;: {},
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;degraded&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 3,
+          &quot;stopped&quot;: 1,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: true,
+          &quot;count&quot;: 4
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;C&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;stopped&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;G&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details><details><summary><code>otbctl stop --node dn0002 --apply</code><small>行 14</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;stop&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;,
+    &quot;apply&quot;: true
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;unchanged&quot;,
+      &quot;status&quot;: {
+        &quot;state&quot;: &quot;degraded&quot;,
+        &quot;total&quot;: 4,
+        &quot;running&quot;: 3,
+        &quot;stopped&quot;: 1,
+        &quot;unknown&quot;: 0,
+        &quot;instance&quot;: &quot;course_lab&quot;,
+        &quot;version&quot;: &quot;v5.21&quot;,
+        &quot;nodes&quot;: [
+          {
+            &quot;name&quot;: &quot;cn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0002&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          },
+          {
+            &quot;name&quot;: &quot;gtm0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          }
+        ]
+      },
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;
+    }
+  }
+}</pre></details><details><summary><code>otbctl start --node dn0002 --apply</code><small>行 15</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;start&quot;,
+  &quot;arguments&quot;: {
+    &quot;node&quot;: &quot;dn0002&quot;,
+    &quot;apply&quot;: true
+  },
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;start&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;applied&quot;,
+      &quot;native&quot;: {
+        &quot;total&quot;: 1,
+        &quot;success&quot;: 1,
+        &quot;failed&quot;: 0
+      },
+      &quot;status&quot;: {
+        &quot;state&quot;: &quot;running&quot;,
+        &quot;total&quot;: 4,
+        &quot;running&quot;: 4,
+        &quot;stopped&quot;: 0,
+        &quot;unknown&quot;: 0,
+        &quot;instance&quot;: &quot;course_lab&quot;,
+        &quot;version&quot;: &quot;v5.21&quot;,
+        &quot;nodes&quot;: [
+          {
+            &quot;name&quot;: &quot;cn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0002&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          },
+          {
+            &quot;name&quot;: &quot;gtm0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+            &quot;state&quot;: &quot;running&quot;
+          }
+        ]
+      },
+      &quot;scope&quot;: &quot;node&quot;,
+      &quot;node&quot;: &quot;dn0002&quot;,
+      &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;
+    }
+  }
+}</pre></details><details><summary><code>otbctl inspect</code><small>行 16</small></summary><pre>{
+  &quot;event&quot;: &quot;mcp&quot;,
+  &quot;name&quot;: &quot;inspect&quot;,
+  &quot;arguments&quot;: {},
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 4,
+          &quot;stopped&quot;: 0,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: true,
+          &quot;count&quot;: 4
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;C&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;G&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details><details><summary><code>恢复后的 DN 直接查询</code><small>行 17</small></summary><pre>{
+  &quot;event&quot;: &quot;restored&quot;,
+  &quot;node&quot;: &quot;dn0002&quot;,
+  &quot;direct_sql&quot;: 1
+}</pre></details>
+<div class="export"><div><h3>用 CLI 复核</h3><code>otbctl compare --before before.json --after after.json</code></div>
+<div class="downloads"><a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22inspect%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="before.json">基线 JSON ↓</a> <a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22inspect%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="after.json">对照 JSON ↓</a> <a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22compare%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22verdict%22%3A%20%22unchanged%22%2C%0A%20%20%20%20%22instance%22%3A%20%7B%0A%20%20%20%20%20%20%22before%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%22after%22%3A%20%22course_lab%22%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22coverage%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22comparable%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22comparable%22%3A%20true%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22control_summary%22%3A%20%7B%0A%20%20%20%20%20%20%22before%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22after%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22changes%22%3A%20%5B%5D%0A%20%20%7D%0A%7D%0A" download="comparison.json">比较结果 ↓</a></div></div></section>
+<section class="case" id="case-3" aria-labelledby="title-3">
+<div class="casehead"><div><div class="path">停机前 <span>→</span> 实例已停止</div>
+<h2 id="title-3">停止整个实例</h2></div><span class="verdict">观测到变化</span></div>
+<div class="overview"><div class="chart"><h3>节点运行情况</h3><div class="chartrow"><span>基线</span><div class="bar" aria-hidden="true"><i class="running" style="flex:4"></i></div><b>4/4 运行</b></div><div class="chartrow"><span>对照</span><div class="bar" aria-hidden="true"><i class="stopped" style="flex:4"></i></div><b>0/4 运行</b></div>
+<div class="legend"><span>运行</span><span>停止</span></div></div><div class="metrics"><div class="metric"><span>控制面</span><strong>4 条变化</strong><small>可见 → 可见</small></div><div class="metric"><span>SQL 目录</span><strong>缺少一侧明细</strong><small>可见 → 不可用</small></div></div></div>
+<h3>节点差异</h3><div class="scroll"><table><thead><tr><th>节点</th><th>端点</th><th>来源</th><th>观测变化</th></tr></thead><tbody><tr><th>cn0001</th><td><code>127.0.0.1:11003</code></td><td>控制面</td><td>运行 → <b>停止</b></td></tr><tr><th>dn0001</th><td><code>127.0.0.1:11006</code></td><td>控制面</td><td>运行 → <b>停止</b></td></tr><tr><th>dn0002</th><td><code>127.0.0.1:11009</code></td><td>控制面</td><td>运行 → <b>停止</b></td></tr><tr><th>gtm0001</th><td><code>127.0.0.1:11000</code></td><td>控制面</td><td>运行 → <b>停止</b></td></tr></tbody></table></div><p class="notice">本次 SQL 目录不可用。目录增删无法判定，控制面仍可报告节点停机。</p><details><summary>查看对照时刻的节点清单</summary><div class="scroll"><table><thead><tr><th>节点</th><th>端点</th><th>状态</th><th>类型</th><th>观测来源</th></tr></thead><tbody><tr><th>cn0001</th><td><code>127.0.0.1:11003</code></td><td>停止</td><td>未知</td><td>控制面</td></tr><tr><th>dn0001</th><td><code>127.0.0.1:11006</code></td><td>停止</td><td>未知</td><td>控制面</td></tr><tr><th>dn0002</th><td><code>127.0.0.1:11009</code></td><td>停止</td><td>未知</td><td>控制面</td></tr><tr><th>gtm0001</th><td><code>127.0.0.1:11000</code></td><td>停止</td><td>未知</td><td>控制面</td></tr></tbody></table></div></details><h3>原始请求与响应</h3><p class="source">原始采集文件 <a href="records/acceptance.log">acceptance.log</a></p><details><summary><code>otbctl inspect</code><small>行 30</small></summary><pre>{
+  &quot;request&quot;: {
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;arguments&quot;: {}
+  },
+  &quot;exit&quot;: 0,
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 4,
+          &quot;stopped&quot;: 0,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: true,
+          &quot;count&quot;: 4
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;C&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;D&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;running&quot;,
+          &quot;type&quot;: &quot;G&quot;,
+          &quot;sources&quot;: [
+            &quot;control&quot;,
+            &quot;catalog&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details><details><summary><code>otbctl stop --apply</code><small>行 31</small></summary><pre>{
+  &quot;request&quot;: {
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;arguments&quot;: {
+      &quot;apply&quot;: true
+    }
+  },
+  &quot;exit&quot;: 0,
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;stop&quot;,
+    &quot;result&quot;: {
+      &quot;mode&quot;: &quot;applied&quot;,
+      &quot;native&quot;: {
+        &quot;total&quot;: 4,
+        &quot;success&quot;: 4,
+        &quot;failed&quot;: 0
+      },
+      &quot;status&quot;: {
+        &quot;state&quot;: &quot;stopped&quot;,
+        &quot;total&quot;: 4,
+        &quot;running&quot;: 0,
+        &quot;stopped&quot;: 4,
+        &quot;unknown&quot;: 0,
+        &quot;instance&quot;: &quot;course_lab&quot;,
+        &quot;version&quot;: &quot;v5.21&quot;,
+        &quot;nodes&quot;: [
+          {
+            &quot;name&quot;: &quot;cn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          },
+          {
+            &quot;name&quot;: &quot;dn0002&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          },
+          {
+            &quot;name&quot;: &quot;gtm0001&quot;,
+            &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+            &quot;state&quot;: &quot;stopped&quot;
+          }
+        ]
+      }
+    }
+  }
+}</pre></details><details><summary><code>otbctl nodes</code><small>行 32</small></summary><pre>{
+  &quot;request&quot;: {
+    &quot;operation&quot;: &quot;nodes&quot;,
+    &quot;arguments&quot;: {}
+  },
+  &quot;exit&quot;: 4,
+  &quot;response&quot;: {
+    &quot;ok&quot;: false,
+    &quot;operation&quot;: &quot;nodes&quot;,
+    &quot;error&quot;: {
+      &quot;code&quot;: &quot;native&quot;,
+      &quot;message&quot;: &quot;psql 退出码 2&quot;,
+      &quot;details&quot;: {
+        &quot;native_exit&quot;: 2
+      }
+    }
+  }
+}</pre></details><details><summary><code>otbctl inspect</code><small>行 33</small></summary><pre>{
+  &quot;request&quot;: {
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;arguments&quot;: {}
+  },
+  &quot;exit&quot;: 0,
+  &quot;response&quot;: {
+    &quot;ok&quot;: true,
+    &quot;operation&quot;: &quot;inspect&quot;,
+    &quot;result&quot;: {
+      &quot;sources&quot;: {
+        &quot;control&quot;: {
+          &quot;ok&quot;: true,
+          &quot;state&quot;: &quot;stopped&quot;,
+          &quot;total&quot;: 4,
+          &quot;running&quot;: 0,
+          &quot;stopped&quot;: 4,
+          &quot;unknown&quot;: 0,
+          &quot;instance&quot;: &quot;course_lab&quot;,
+          &quot;version&quot;: &quot;v5.21&quot;,
+          &quot;details_available&quot;: true
+        },
+        &quot;catalog&quot;: {
+          &quot;ok&quot;: false,
+          &quot;error&quot;: {
+            &quot;code&quot;: &quot;native&quot;,
+            &quot;message&quot;: &quot;psql 退出码 2&quot;,
+            &quot;details&quot;: {
+              &quot;native_exit&quot;: 2
+            }
+          }
+        }
+      },
+      &quot;nodes&quot;: [
+        {
+          &quot;name&quot;: &quot;cn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11003&quot;,
+          &quot;state&quot;: &quot;stopped&quot;,
+          &quot;type&quot;: null,
+          &quot;sources&quot;: [
+            &quot;control&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11006&quot;,
+          &quot;state&quot;: &quot;stopped&quot;,
+          &quot;type&quot;: null,
+          &quot;sources&quot;: [
+            &quot;control&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;dn0002&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11009&quot;,
+          &quot;state&quot;: &quot;stopped&quot;,
+          &quot;type&quot;: null,
+          &quot;sources&quot;: [
+            &quot;control&quot;
+          ]
+        },
+        {
+          &quot;name&quot;: &quot;gtm0001&quot;,
+          &quot;endpoint&quot;: &quot;127.0.0.1:11000&quot;,
+          &quot;state&quot;: &quot;stopped&quot;,
+          &quot;type&quot;: null,
+          &quot;sources&quot;: [
+            &quot;control&quot;
+          ]
+        }
+      ]
+    }
+  }
+}</pre></details>
+<div class="export"><div><h3>用 CLI 复核</h3><code>otbctl compare --before before.json --after after.json</code></div>
+<div class="downloads"><a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22inspect%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22count%22%3A%204%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22C%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22D%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20%22G%22%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22catalog%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="before.json">基线 JSON ↓</a> <a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22inspect%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22sources%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20true%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22instance%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%20%20%22version%22%3A%20%22v5.21%22%2C%0A%20%20%20%20%20%20%20%20%22details_available%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22ok%22%3A%20false%2C%0A%20%20%20%20%20%20%20%20%22error%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%22code%22%3A%20%22native%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22message%22%3A%20%22psql%20%E9%80%80%E5%87%BA%E7%A0%81%202%22%2C%0A%20%20%20%20%20%20%20%20%20%20%22details%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%20%20%20%20%22native_exit%22%3A%202%0A%20%20%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%20%20%7D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22nodes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20null%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20null%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20null%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22type%22%3A%20null%2C%0A%20%20%20%20%20%20%20%20%22sources%22%3A%20%5B%0A%20%20%20%20%20%20%20%20%20%20%22control%22%0A%20%20%20%20%20%20%20%20%5D%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="after.json">对照 JSON ↓</a> <a class="download" href="data:application/json;charset=utf-8,%7B%0A%20%20%22ok%22%3A%20true%2C%0A%20%20%22operation%22%3A%20%22compare%22%2C%0A%20%20%22result%22%3A%20%7B%0A%20%20%20%20%22verdict%22%3A%20%22changed%22%2C%0A%20%20%20%20%22instance%22%3A%20%7B%0A%20%20%20%20%20%20%22before%22%3A%20%22course_lab%22%2C%0A%20%20%20%20%20%20%22after%22%3A%20%22course_lab%22%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22coverage%22%3A%20%7B%0A%20%20%20%20%20%20%22control%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22comparable%22%3A%20true%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22catalog%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22available%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22unavailable%22%2C%0A%20%20%20%20%20%20%20%20%22comparable%22%3A%20false%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22control_summary%22%3A%20%7B%0A%20%20%20%20%20%20%22before%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%22after%22%3A%20%7B%0A%20%20%20%20%20%20%20%20%22state%22%3A%20%22stopped%22%2C%0A%20%20%20%20%20%20%20%20%22total%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22running%22%3A%200%2C%0A%20%20%20%20%20%20%20%20%22stopped%22%3A%204%2C%0A%20%20%20%20%20%20%20%20%22unknown%22%3A%200%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%7D%2C%0A%20%20%20%20%22changes%22%3A%20%5B%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22source%22%3A%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%22kind%22%3A%20%22state_changed%22%2C%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22cn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11003%22%2C%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22stopped%22%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22source%22%3A%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%22kind%22%3A%20%22state_changed%22%2C%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11006%22%2C%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22stopped%22%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22source%22%3A%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%22kind%22%3A%20%22state_changed%22%2C%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22dn0002%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11009%22%2C%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22stopped%22%0A%20%20%20%20%20%20%7D%2C%0A%20%20%20%20%20%20%7B%0A%20%20%20%20%20%20%20%20%22source%22%3A%20%22control%22%2C%0A%20%20%20%20%20%20%20%20%22kind%22%3A%20%22state_changed%22%2C%0A%20%20%20%20%20%20%20%20%22name%22%3A%20%22gtm0001%22%2C%0A%20%20%20%20%20%20%20%20%22endpoint%22%3A%20%22127.0.0.1%3A11000%22%2C%0A%20%20%20%20%20%20%20%20%22before%22%3A%20%22running%22%2C%0A%20%20%20%20%20%20%20%20%22after%22%3A%20%22stopped%22%0A%20%20%20%20%20%20%7D%0A%20%20%20%20%5D%0A%20%20%7D%0A%7D%0A" download="comparison.json">比较结果 ↓</a></div></div></section></div></main>
+<script>
+const picker = document.getElementById("review-node");
+function selectOrder() {
+  for (const order of document.querySelectorAll(".order")) order.hidden = order.dataset.node !== picker.value;
+}
+picker.addEventListener("change", selectOrder);
+selectOrder();
+const panels = [...document.querySelectorAll('.case')];
+function select(value) { panels.forEach((p,i) => p.hidden = i !== Number(value)); }
+for (const radio of document.querySelectorAll('input[name="case"]')) {
+  radio.addEventListener('change', () => select(radio.value));
+  if (radio.checked) select(radio.value);
+}
+</script></body></html>

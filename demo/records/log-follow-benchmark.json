@@ -1,0 +1,28 @@
+{
+  "seed_bytes": 8388608,
+  "idle_polls": 12,
+  "total_polls": 24,
+  "appended_bytes": 207,
+  "injected_warnings": 3,
+  "cursor_setup_read_bytes": 128,
+  "idle": {
+    "logs": {
+      "read_bytes": 12582924,
+      "returned_lines": 0
+    },
+    "log-follow": {
+      "read_bytes": 1536,
+      "returned_lines": 0
+    }
+  },
+  "all_polls": {
+    "logs": {
+      "read_bytes": 25165848,
+      "returned_lines": 21
+    },
+    "log-follow": {
+      "read_bytes": 6351,
+      "returned_lines": 3
+    }
+  }
+}

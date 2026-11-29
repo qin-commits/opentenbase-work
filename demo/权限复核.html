@@ -1,0 +1,612 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回收 SELECT 后，为什么还能读表？ · OpenTenBase</title>
+<style>
+:root{--ink:#193437;--green:#165d50;--line:#c9d7ce;--bg:#f3f5f1}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.58 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:0 28px}header{background:#102f32;color:#f3f8f2;border-bottom:5px solid #6bb199}
+nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #52706e;padding:14px 0}nav a{color:#dfefdf}
+a{color:var(--green);text-underline-offset:3px}h1{font-size:clamp(29px,4.6vw,49px);line-height:1.2;letter-spacing:-.03em;text-wrap:balance;margin:27px 0 12px}
+header p{margin:0;padding-bottom:23px;color:#dce8de}main{padding-block:20px!important}section{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:16px;padding:18px 22px}
+h2{font-size:21px;margin:0 0 10px}h3{font-size:15px;margin:14px 0 4px}p{margin:4px 0 12px}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}thead{background:#eff4ee}th,td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody th{font-weight:500}tbody tr:hover{background:#f3f8f4}.yes{color:#075c47}.no{color:#874325}code,pre{font-family:"IBM Plex Mono",Menlo,monospace}
+details{border-top:1px solid var(--line);scroll-margin-top:12px}summary{cursor:pointer;padding:9px 0}summary small{display:inline-block;color:#586965;margin-left:10px}
+pre{overflow:auto;max-height:360px;font-size:13px;background:#183434;color:#f2f8ef;padding:10px 14px}
+footer{padding:2px 0 15px}a:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid #ab7129}
+@media(max-width:650px){.wrap{padding-inline:12px}section{padding:14px 10px}th,td{padding:6px}.scroll{border:1px solid var(--line)}h2{font-size:19px}}
+</style></head><body><header><div class="wrap"><nav><strong>OpenTenBase V5.21</strong><a href="分片落点.html">分片落点实录</a></nav>
+<h1>回收 SELECT 后，为什么还能读表？</h1><p>同一张分片表的 11 次权限观测。每次先用只读 MCP 工具查询目录，再切换到被检查角色读取一行。</p>
+</div></header><main class="wrap"><section><h2>授权变化与实读结果</h2>
+<p>撤销个人授权后，组授权使角色仍能读回 7。将中间组改为 NOINHERIT 后，该角色再次收到 42501。随后授予 PUBLIC，实读恢复。“实际 SELECT”显示查询返回的值或 SQLSTATE。点击阶段名可展开该次证据。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="权限对照表，可横向滚动"><table><thead><tr><th>阶段</th><th>表 SELECT</th><th>可转授</th><th>模式 USAGE</th><th>实际 SELECT</th><th>相关目录证据</th></tr></thead><tbody><tr><th scope="row"><a href="#baseline">尚未授权</a></th><td><span class="no">无</span></td><td><span class="no">无</span></td><td><span class="yes">有</span></td><td><span class="no">42501</span></td><td>无匹配项</td></tr><tr><th scope="row"><a href="#two_sources">直接授权与组授权并存</a></th><td><span class="yes">有</span></td><td><span class="yes">有</span></td><td><span class="yes">有</span></td><td><span class="yes">读回 7</span></td><td>直接、继承</td></tr><tr><th scope="row"><a href="#grant_option_revoked">回收转授权</a></th><td><span class="yes">有</span></td><td><span class="no">无</span></td><td><span class="yes">有</span></td><td><span class="yes">读回 7</span></td><td>直接、继承</td></tr><tr><th scope="row"><a href="#direct_revoked">回收直接 SELECT</a></th><td><span class="yes">有</span></td><td><span class="no">无</span></td><td><span class="yes">有</span></td><td><span class="yes">读回 7</span></td><td>继承</td></tr><tr><th scope="row"><a href="#inheritance_blocked">中间组改为 NOINHERIT</a></th><td><span class="no">无</span></td><td><span class="no">无</span></td><td><span class="yes">有</span></td><td><span class="no">42501</span></td><td>仅成员关系</td></tr><tr><th scope="row"><a href="#public_grant">授予 PUBLIC</a></th><td><span class="yes">有</span></td><td><span class="no">无</span></td><td><span class="yes">有</span></td><td><span class="yes">读回 7</span></td><td>仅成员关系、PUBLIC</td></tr><tr><th scope="row"><a href="#schema_blocked">回收模式 USAGE</a></th><td><span class="yes">有</span></td><td><span class="no">无</span></td><td><span class="no">无</span></td><td><span class="no">42501</span></td><td>仅成员关系、PUBLIC</td></tr><tr><th scope="row"><a href="#public_revoked">回收 PUBLIC 授权</a></th><td><span class="no">无</span></td><td><span class="no">无</span></td><td><span class="no">无</span></td><td><span class="no">42501</span></td><td>仅成员关系</td></tr><tr><th scope="row"><a href="#owner">检查新的表所有者</a></th><td><span class="yes">有</span></td><td><span class="yes">有</span></td><td><span class="yes">有</span></td><td><span class="yes">读回 7</span></td><td>直接 · 所有者权限</td></tr><tr><th scope="row"><a href="#owner_select_revoked">所有者回收自己的 SELECT</a></th><td><span class="no">无</span></td><td><span class="yes">有</span></td><td><span class="yes">有</span></td><td><span class="no">42501</span></td><td>无匹配项 · 所有者权限</td></tr><tr><th scope="row"><a href="#superuser">检查超级用户</a></th><td><span class="yes">有</span></td><td><span class="yes">有</span></td><td><span class="yes">有</span></td><td><span class="yes">读回 7</span></td><td>无匹配项 · 超级用户</td></tr></tbody></table></div></section>
+<section><h2>能否把 SELECT 授予他人？</h2><p>持有 GRANT OPTION 时，接收方读回了 7。收回这次转授，再撤销授予方的 GRANT OPTION，重试产生告警 01007。psql 退出 0，CLI 将这次未生效的授权报告为失败，接收方仍收到 42501。</p><details><summary>持有转授权时授予 SELECT<small>第 25–27 行</small></summary><pre>[
+  {
+    &quot;event&quot;: &quot;delegation&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;action&quot;: &quot;grant&quot;,
+    &quot;target&quot;: {
+      &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+      &quot;schema&quot;: &quot;audit&quot;,
+      &quot;table&quot;: &quot;ledger&quot;,
+      &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+      &quot;privilege&quot;: &quot;SELECT&quot;
+    },
+    &quot;exit&quot;: 0,
+    &quot;reply&quot;: {
+      &quot;ok&quot;: true,
+      &quot;operation&quot;: &quot;grant&quot;,
+      &quot;result&quot;: {
+        &quot;mode&quot;: &quot;applied&quot;,
+        &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;
+      }
+    }
+  },
+  {
+    &quot;event&quot;: &quot;recipient&quot;,
+    &quot;report&quot;: {
+      &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+      &quot;schema&quot;: &quot;audit&quot;,
+      &quot;table&quot;: &quot;ledger&quot;,
+      &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+      &quot;privilege&quot;: &quot;SELECT&quot;,
+      &quot;status&quot;: &quot;explained&quot;,
+      &quot;relation_kind&quot;: &quot;r&quot;,
+      &quot;effective&quot;: true,
+      &quot;grant_option&quot;: false,
+      &quot;schema_usage&quot;: true,
+      &quot;superuser&quot;: false,
+      &quot;owner&quot;: &quot;opentenbase&quot;,
+      &quot;ownership&quot;: null,
+      &quot;acl_origin&quot;: &quot;explicit&quot;,
+      &quot;entries&quot;: [
+        {
+          &quot;via&quot;: &quot;direct&quot;,
+          &quot;grantee&quot;: &quot;acl_owner_31d0cf8065&quot;,
+          &quot;grantor&quot;: &quot;acl_user_31d0cf8065&quot;,
+          &quot;grantable&quot;: false
+        }
+      ]
+    }
+  },
+  {
+    &quot;event&quot;: &quot;sql&quot;,
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+    &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+    &quot;exit&quot;: 0,
+    &quot;output&quot;: &quot;7&quot;,
+    &quot;sqlstate&quot;: null
+  }
+]</pre></details><details><summary>收回接收方的 SELECT<small>第 28–29 行</small></summary><pre>[
+  {
+    &quot;event&quot;: &quot;delegation&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;action&quot;: &quot;revoke&quot;,
+    &quot;target&quot;: {
+      &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+      &quot;schema&quot;: &quot;audit&quot;,
+      &quot;table&quot;: &quot;ledger&quot;,
+      &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+      &quot;privilege&quot;: &quot;SELECT&quot;
+    },
+    &quot;exit&quot;: 0,
+    &quot;reply&quot;: {
+      &quot;ok&quot;: true,
+      &quot;operation&quot;: &quot;revoke&quot;,
+      &quot;result&quot;: {
+        &quot;mode&quot;: &quot;applied&quot;,
+        &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;
+      }
+    }
+  },
+  {
+    &quot;event&quot;: &quot;sql&quot;,
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+    &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+    &quot;exit&quot;: 1,
+    &quot;output&quot;: &quot;&quot;,
+    &quot;sqlstate&quot;: &quot;42501&quot;
+  }
+]</pre></details><details><summary>失去转授权后再次尝试<small>第 34–35 行</small></summary><pre>[
+  {
+    &quot;event&quot;: &quot;delegation&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;action&quot;: &quot;grant&quot;,
+    &quot;target&quot;: {
+      &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+      &quot;schema&quot;: &quot;audit&quot;,
+      &quot;table&quot;: &quot;ledger&quot;,
+      &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+      &quot;privilege&quot;: &quot;SELECT&quot;
+    },
+    &quot;exit&quot;: 4,
+    &quot;reply&quot;: {
+      &quot;ok&quot;: false,
+      &quot;operation&quot;: &quot;grant&quot;,
+      &quot;error&quot;: {
+        &quot;code&quot;: &quot;privilege&quot;,
+        &quot;message&quot;: &quot;数据库报告本次权限变更未完全生效&quot;,
+        &quot;details&quot;: {
+          &quot;native_exit&quot;: 0,
+          &quot;sqlstate&quot;: &quot;01007&quot;
+        }
+      }
+    }
+  },
+  {
+    &quot;event&quot;: &quot;sql&quot;,
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+    &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+    &quot;exit&quot;: 1,
+    &quot;output&quot;: &quot;&quot;,
+    &quot;sqlstate&quot;: &quot;42501&quot;
+  }
+]</pre></details></section>
+<section><h2>各阶段的原始证据</h2><details id="baseline"><summary>尚未授权<small>第 19、20 行</small></summary><p>检查角色 <code>acl_user_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;baseline&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: false,
+    &quot;grant_option&quot;: false,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;opentenbase&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;default&quot;,
+    &quot;entries&quot;: []
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: false
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 1,
+  &quot;output&quot;: &quot;&quot;,
+  &quot;sqlstate&quot;: &quot;42501&quot;
+}</pre></details><details id="two_sources"><summary>直接授权与组授权并存<small>第 23、24 行</small></summary><p>检查角色 <code>acl_user_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;two_sources&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: true,
+    &quot;grant_option&quot;: true,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;opentenbase&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: [
+      {
+        &quot;via&quot;: &quot;direct&quot;,
+        &quot;grantee&quot;: &quot;acl_user_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: true
+      },
+      {
+        &quot;via&quot;: &quot;inherited&quot;,
+        &quot;grantee&quot;: &quot;acl_readers_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      }
+    ]
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: true
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;7&quot;,
+  &quot;sqlstate&quot;: null
+}</pre></details><details id="grant_option_revoked"><summary>回收转授权<small>第 32、33 行</small></summary><p>检查角色 <code>acl_user_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;grant_option_revoked&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: true,
+    &quot;grant_option&quot;: false,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;opentenbase&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: [
+      {
+        &quot;via&quot;: &quot;direct&quot;,
+        &quot;grantee&quot;: &quot;acl_user_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      },
+      {
+        &quot;via&quot;: &quot;inherited&quot;,
+        &quot;grantee&quot;: &quot;acl_readers_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      }
+    ]
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: true
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;7&quot;,
+  &quot;sqlstate&quot;: null
+}</pre></details><details id="direct_revoked"><summary>回收直接 SELECT<small>第 37、38 行</small></summary><p>检查角色 <code>acl_user_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;direct_revoked&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: true,
+    &quot;grant_option&quot;: false,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;opentenbase&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: [
+      {
+        &quot;via&quot;: &quot;inherited&quot;,
+        &quot;grantee&quot;: &quot;acl_readers_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      }
+    ]
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: true
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;7&quot;,
+  &quot;sqlstate&quot;: null
+}</pre></details><details id="inheritance_blocked"><summary>中间组改为 NOINHERIT<small>第 47、48 行</small></summary><p>检查角色 <code>acl_user_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;inheritance_blocked&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: false,
+    &quot;grant_option&quot;: false,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;opentenbase&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: [
+      {
+        &quot;via&quot;: &quot;membership_only&quot;,
+        &quot;grantee&quot;: &quot;acl_readers_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      }
+    ]
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: false
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 1,
+  &quot;output&quot;: &quot;&quot;,
+  &quot;sqlstate&quot;: &quot;42501&quot;
+}</pre></details><details id="public_grant"><summary>授予 PUBLIC<small>第 57、58 行</small></summary><p>检查角色 <code>acl_user_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;public_grant&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: true,
+    &quot;grant_option&quot;: false,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;opentenbase&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: [
+      {
+        &quot;via&quot;: &quot;membership_only&quot;,
+        &quot;grantee&quot;: &quot;acl_readers_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      },
+      {
+        &quot;via&quot;: &quot;public&quot;,
+        &quot;grantee&quot;: &quot;PUBLIC&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      }
+    ]
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: true
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;7&quot;,
+  &quot;sqlstate&quot;: null
+}</pre></details><details id="schema_blocked"><summary>回收模式 USAGE<small>第 60、61 行</small></summary><p>检查角色 <code>acl_user_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;schema_blocked&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: true,
+    &quot;grant_option&quot;: false,
+    &quot;schema_usage&quot;: false,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;opentenbase&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: [
+      {
+        &quot;via&quot;: &quot;membership_only&quot;,
+        &quot;grantee&quot;: &quot;acl_readers_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      },
+      {
+        &quot;via&quot;: &quot;public&quot;,
+        &quot;grantee&quot;: &quot;PUBLIC&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      }
+    ]
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: true
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 1,
+  &quot;output&quot;: &quot;&quot;,
+  &quot;sqlstate&quot;: &quot;42501&quot;
+}</pre></details><details id="public_revoked"><summary>回收 PUBLIC 授权<small>第 70、71 行</small></summary><p>检查角色 <code>acl_user_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;public_revoked&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: false,
+    &quot;grant_option&quot;: false,
+    &quot;schema_usage&quot;: false,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;opentenbase&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: [
+      {
+        &quot;via&quot;: &quot;membership_only&quot;,
+        &quot;grantee&quot;: &quot;acl_readers_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;opentenbase&quot;,
+        &quot;grantable&quot;: false
+      }
+    ]
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: false
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_user_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 1,
+  &quot;output&quot;: &quot;&quot;,
+  &quot;sqlstate&quot;: &quot;42501&quot;
+}</pre></details><details id="owner"><summary>检查新的表所有者<small>第 73、74 行</small></summary><p>检查角色 <code>acl_owner_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;owner&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: true,
+    &quot;grant_option&quot;: true,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;acl_owner_31d0cf8065&quot;,
+    &quot;ownership&quot;: &quot;direct&quot;,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: [
+      {
+        &quot;via&quot;: &quot;direct&quot;,
+        &quot;grantee&quot;: &quot;acl_owner_31d0cf8065&quot;,
+        &quot;grantor&quot;: &quot;acl_owner_31d0cf8065&quot;,
+        &quot;grantable&quot;: false
+      }
+    ]
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: true
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;7&quot;,
+  &quot;sqlstate&quot;: null
+}</pre></details><details id="owner_select_revoked"><summary>所有者回收自己的 SELECT<small>第 76、77 行</small></summary><p>检查角色 <code>acl_owner_31d0cf8065</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;owner_select_revoked&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: false,
+    &quot;grant_option&quot;: true,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: false,
+    &quot;owner&quot;: &quot;acl_owner_31d0cf8065&quot;,
+    &quot;ownership&quot;: &quot;direct&quot;,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: []
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: false
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;acl_owner_31d0cf8065&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 1,
+  &quot;output&quot;: &quot;&quot;,
+  &quot;sqlstate&quot;: &quot;42501&quot;
+}</pre></details><details id="superuser"><summary>检查超级用户<small>第 78、79 行</small></summary><p>检查角色 <code>opentenbase</code></p><h3>MCP 权限解释及独立布尔检查</h3><pre>{
+  &quot;event&quot;: &quot;observation&quot;,
+  &quot;stage&quot;: &quot;superuser&quot;,
+  &quot;report&quot;: {
+    &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+    &quot;schema&quot;: &quot;audit&quot;,
+    &quot;table&quot;: &quot;ledger&quot;,
+    &quot;role&quot;: &quot;opentenbase&quot;,
+    &quot;privilege&quot;: &quot;SELECT&quot;,
+    &quot;status&quot;: &quot;explained&quot;,
+    &quot;relation_kind&quot;: &quot;r&quot;,
+    &quot;effective&quot;: true,
+    &quot;grant_option&quot;: true,
+    &quot;schema_usage&quot;: true,
+    &quot;superuser&quot;: true,
+    &quot;owner&quot;: &quot;acl_owner_31d0cf8065&quot;,
+    &quot;ownership&quot;: null,
+    &quot;acl_origin&quot;: &quot;explicit&quot;,
+    &quot;entries&quot;: []
+  },
+  &quot;privilege_check&quot;: {
+    &quot;effective&quot;: true
+  },
+  &quot;privilege_check_by&quot;: &quot;opentenbase&quot;
+}</pre><h3>以该角色实际执行的 SQL</h3><pre>{
+  &quot;event&quot;: &quot;sql&quot;,
+  &quot;database&quot;: &quot;acl_lab_31d0cf8065&quot;,
+  &quot;role&quot;: &quot;opentenbase&quot;,
+  &quot;statement&quot;: &quot;SELECT id FROM \&quot;audit\&quot;.\&quot;ledger\&quot;&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: &quot;7&quot;,
+  &quot;sqlstate&quot;: null
+}</pre></details></section><section><h2>模型工单原答</h2><details><summary>回收直接 SELECT<small>第 45 行</small></summary><pre>{
+  &quot;effective&quot;: true,
+  &quot;grant_option&quot;: false,
+  &quot;schema_usage&quot;: true,
+  &quot;acl_routes&quot;: [
+    &quot;inherited&quot;
+  ]
+}</pre></details><details><summary>中间组改为 NOINHERIT<small>第 55 行</small></summary><pre>{
+  &quot;effective&quot;: false,
+  &quot;grant_option&quot;: false,
+  &quot;schema_usage&quot;: true,
+  &quot;acl_routes&quot;: [
+    	]
+}</pre></details><details><summary>回收模式 USAGE<small>第 68 行</small></summary><pre>{
+  &quot;effective&quot;: true,
+  &quot;grant_option&quot;: false,
+  &quot;schema_usage&quot;: false,
+  &quot;acl_routes&quot;: [
+    &quot;public&quot;
+  ]
+}</pre></details></section>
+<footer><a href="records/access.jsonl">完整工单、SQL 和清理记录</a> · <a href="../README.md#权限复核">复现方法</a></footer></main>
+<script>
+function showEvidence() {
+ const section = document.getElementById(location.hash.slice(1));
+ if (section && section.tagName === 'DETAILS') { section.open = true; section.scrollIntoView(); }
+}
+document.querySelectorAll('tbody a').forEach(link => link.addEventListener('click', () => {
+ const section = document.getElementById(link.hash.slice(1));
+ if (section) section.open = true;
+}));
+window.addEventListener('hashchange',showEvidence);
+showEvidence();
+</script></body></html>

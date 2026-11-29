@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回收 SELECT 后，为什么还能读表？ · OpenTenBase</title>
+<style>
+:root{--ink:#193437;--green:#165d50;--line:#c9d7ce;--bg:#f3f5f1}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.58 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1100px;margin:auto;padding:0 28px}header{background:#102f32;color:#f3f8f2;border-bottom:5px solid #6bb199}
+nav{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #52706e;padding:14px 0}nav a{color:#dfefdf}
+a{color:var(--green);text-underline-offset:3px}h1{font-size:clamp(29px,4.6vw,49px);line-height:1.2;letter-spacing:-.03em;text-wrap:balance;margin:27px 0 12px}
+header p{margin:0;padding-bottom:23px;color:#dce8de}main{padding-block:20px!important}section{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:16px;padding:18px 22px}
+h2{font-size:21px;margin:0 0 10px}h3{font-size:15px;margin:14px 0 4px}p{margin:4px 0 12px}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}thead{background:#eff4ee}th,td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody th{font-weight:500}tbody tr:hover{background:#f3f8f4}.yes{color:#075c47}.no{color:#874325}code,pre{font-family:"IBM Plex Mono",Menlo,monospace}
+details{border-top:1px solid var(--line);scroll-margin-top:12px}summary{cursor:pointer;padding:9px 0}summary small{display:inline-block;color:#586965;margin-left:10px}
+pre{overflow:auto;max-height:360px;font-size:13px;background:#183434;color:#f2f8ef;padding:10px 14px}
+footer{padding:2px 0 15px}a:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid #ab7129}
+@media(max-width:650px){.wrap{padding-inline:12px}section{padding:14px 10px}th,td{padding:6px}.scroll{border:1px solid var(--line)}h2{font-size:19px}}
+</style></head><body><header><div class="wrap"><nav><strong>OpenTenBase V5.21</strong><a href="分片落点.html">分片落点实录</a></nav>
+<h1>回收 SELECT 后，为什么还能读表？</h1><p>同一张分片表的 11 次权限观测。每次先用只读 MCP 工具查询目录，再切换到被检查角色读取一行。</p>
+</div></header><main class="wrap"><section><h2>授权变化与实读结果</h2>
+<p>撤销个人授权后，组授权使角色仍能读回 7。将中间组改为 NOINHERIT 后，该角色再次收到 42501。随后授予 PUBLIC，实读恢复。“实际 SELECT”显示查询返回的值或 SQLSTATE。点击阶段名可展开该次证据。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="权限对照表，可横向滚动"><table><thead><tr><th>阶段</th><th>表 SELECT</th><th>可转授</th><th>模式 USAGE</th><th>实际 SELECT</th><th>相关目录证据</th></tr></thead><tbody><!--ROWS--></tbody></table></div></section>
+<section><h2>能否把 SELECT 授予他人？</h2><p>持有 GRANT OPTION 时，接收方读回了 7。收回这次转授，再撤销授予方的 GRANT OPTION，重试产生告警 01007。psql 退出 0，CLI 将这次未生效的授权报告为失败，接收方仍收到 42501。</p><!--FORWARD--></section>
+<section><h2>各阶段的原始证据</h2><!--DETAILS--></section><!--MODEL-->
+<footer><a href="records/access.jsonl">完整工单、SQL 和清理记录</a> · <a href="../README.md#权限复核">复现方法</a></footer></main>
+<script>
+function showEvidence() {
+ const section = document.getElementById(location.hash.slice(1));
+ if (section && section.tagName === 'DETAILS') { section.open = true; section.scrollIntoView(); }
+}
+document.querySelectorAll('tbody a').forEach(link => link.addEventListener('click', () => {
+ const section = document.getElementById(link.hash.slice(1));
+ if (section) section.open = true;
+}));
+window.addEventListener('hashchange',showEvidence);
+showEvidence();
+</script></body></html>

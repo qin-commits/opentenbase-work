@@ -1,0 +1,13 @@
+OpenTenBase 分布式集群运维 CLI 与 Agent Skill，提供 19 个工具，支持集群巡检、库表创建、权限管理、日志查询和节点启停。Agent 可通过 MCP 调用工具，依据维护前、中、后三次巡检核对指定节点是否按计划停止并恢复。已在 OpenTenBase V5.21 四节点集群完成验证。
+
+项目仓库
+https://github.com/qin-commits/opentenbase-work
+
+项目结构
+
+- README.md — 使用说明，包含快速上手、命令示例和 MCP 接入方法。
+- install.sh — 安装脚本，可安装 CLI 和技能包，也可用 --check 核对安装结果。
+- skills/opentenbase-ops/ — Agent 技能包。SKILL.md 说明何时、如何调用工具，scripts/ 存放 otbctl 命令入口、运维源码和 MCP 服务。
+- tests/ — 自动化测试与真机验收脚本，覆盖命令调用、权限核查、日志续读和节点启停。
+- demo/ — 离线演示与验收材料。打开「运维演示字幕.html」即可观看无声中文字幕演示。
+- demo/records/ — 原始调用记录和测试结果，可用于复核演示中的结论。

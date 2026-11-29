@@ -1,0 +1,9 @@
+Before the working-directory fix (live_acceptance.py):
+{"request": {"operation": "status", "arguments": {}}, "exit": 4, "response": {"ok": false, "operation": "status", "error": {"code": "timeout", "message": "原生命令超时，变更可能已生效，请先核实实际状态", "details": {"timeout_seconds": 150}}}}
+
+After the fix (same account, cwd and configuration):
+uid=opentenbase
+cwd=/tmp/otb-qa/opentenbase-agent-ops
+cwd_write=no
+{"ok": true, "operation": "status", "result": {"state": "running", "total": 4, "running": 4, "stopped": 0, "unknown": 0, "instance": "course_lab", "version": "v5.21", "nodes": [{"name": "cn0001", "endpoint": "127.0.0.1:11003", "state": "running"}, {"name": "dn0001", "endpoint": "127.0.0.1:11006", "state": "running"}, {"name": "dn0002", "endpoint": "127.0.0.1:11009", "state": "running"}, {"name": "gtm0001", "endpoint": "127.0.0.1:11000", "state": "running"}]}}
+drwx------ 2 opentenbase opentenbase 4096 Nov 27 11:12 /home/opentenbase/.local/state/opentenbase-ops/logs

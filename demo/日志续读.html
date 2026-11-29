@@ -1,0 +1,322 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>从上一次读到的位置继续 · OpenTenBase 日志</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173431;background:#f3f5f0;font:16px/1.6 Inter,"PingFang SC","Microsoft YaHei",sans-serif}
+header{background:#102f32;color:#f3f8f2;border-bottom:5px solid #69ae97}.wrap{max-width:960px;margin:auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid #55716f}nav a{color:#e6f1e3}
+h1{font-size:clamp(29px,5vw,47px);line-height:1.2;margin:25px 0 12px}header p{margin:0;padding-bottom:22px}
+main{padding-block:18px!important}section{background:#fff;border:1px solid #c8d7ce;border-radius:8px;margin-bottom:14px;padding:18px 22px}
+h2{font-size:21px;margin:0 0 8px}p{margin:0 0 12px}a,summary{color:#14624f}a{text-underline-offset:3px}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:15px}th,td{padding:8px;border-bottom:1px solid #c8d7ce;white-space:nowrap}thead{background:#edf3ed}tbody th{font-weight:500}
+summary{cursor:pointer;padding:8px 0}details{border-top:1px solid #c8d7ce;scroll-margin-top:12px}
+pre{padding:12px;margin:5px 0 12px;background:#193936;color:#f2f6ef;font:13px/1.65 Menlo,monospace;overflow:auto;max-height:380px}footer{padding-bottom:10px}
+a:focus-visible,summary:focus-visible,.scroll:focus-visible{outline:3px solid #aa732e}@media(max-width:620px){.wrap{padding:0 12px}section{padding:14px 12px}td,th{padding:6px}}
+</style></head><body><header><div class="wrap"><nav><strong>OpenTenBase V5.21</strong><a href="锁等待.html">锁等待实录</a></nav>
+<h1>从上一次读到的位置继续</h1><p>直接对照协调节点收集器的日志文件，观察重试、重启和轮转如何影响下一次读取。</p>
+</div></header><main class="wrap"><section><h2>同一条告警会再次出现吗？</h2><p>旧游标重试会重现同一条告警。客户端提交返回的新游标后，重启的 MCP 服务从下一条继续。点击阶段名可查看原始请求和响应。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="日志续读各阶段"><table><thead><tr><th>阶段</th><th>字节位置</th><th>返回行数</th><th>结果</th></tr></thead><tbody><tr><th scope="row"><a href="#baseline">记录当前末尾</a></th><td>7,171 → 7,171</td><td>0</td><td>本页已读完</td></tr><tr><th scope="row"><a href="#first">读取第一条</a></th><td>7,171 → 8,263</td><td>1</td><td>可继续</td></tr><tr><th scope="row"><a href="#retry">重试同一游标</a></th><td>7,171 → 8,263</td><td>1</td><td>可继续</td></tr><tr><th scope="row"><a href="#resume">重启 MCP 后续读</a></th><td>8,263 → 9,676</td><td>1</td><td>可继续</td></tr><tr><th scope="row"><a href="#idle">空闲轮询</a></th><td>9,676 → 9,997</td><td>0</td><td>本页已读完</td></tr><tr><th scope="row"><a href="#stale">轮转后提交旧游标</a></th><td>—</td><td>0</td><td>需重定位</td></tr><tr><th scope="row"><a href="#new_file">从新文件头恢复</a></th><td>0 → 2,513</td><td>1</td><td>可继续</td></tr></tbody></table></div></section>
+<section><h2>按字节偏移读回 CN 原文</h2><p>每个区间含行尾换行符，右端为下一字节的位置。展开可核对原文与原始字节。</p><details><summary>告警 1 · 313 字节 · [7950, 8263)</summary><p><code>postgresql-2026-11-27_213152.csv</code></p><pre>2026-11-27 21:33:59.708 CST,&quot;NC133_65_0_2_0_0&quot;,&quot;opentenbase&quot;,&quot;postgres&quot;,41437,&quot;coord(41437,65)&quot;,&quot;127.0.0.1:54464&quot;,6b0986c7.a1dd,&quot;coord(41437,65)&quot;,&quot;coord(0,0)&quot;,4,&quot;DO&quot;,2026-11-27 21:33:59 CST,6/65,0,WARNING,01000,&quot;otb_log_3cdd9d45e2b2 / 1 中文&quot;,,,,,&quot;PL/pgSQL function inline_code_block line 1 at RAISE&quot;,,,,&quot;psql&quot;</pre><pre>32 30 32 36 2d 31 31 2d 32 37 20 32 31 3a 33 33 3a 35 39 2e 37 30 38 20 43 53 54 2c 22 4e 43 31 33 33 5f 36 35 5f 30 5f 32 5f 30 5f 30 22 2c 22 6f 70 65 6e 74 65 6e 62 61 73 65 22 2c 22 70 6f 73 74 67 72 65 73 22 2c 34 31 34 33 37 2c 22 63 6f 6f 72 64 28 34 31 34 33 37 2c 36 35 29 22 2c 22 31 32 37 2e 30 2e 30 2e 31 3a 35 34 34 36 34 22 2c 36 62 30 39 38 36 63 37 2e 61 31 64 64 2c 22 63 6f 6f 72 64 28 34 31 34 33 37 2c 36 35 29 22 2c 22 63 6f 6f 72 64 28 30 2c 30 29 22 2c 34 2c 22 44 4f 22 2c 32 30 32 36 2d 31 31 2d 32 37 20 32 31 3a 33 33 3a 35 39 20 43 53 54 2c 36 2f 36 35 2c 30 2c 57 41 52 4e 49 4e 47 2c 30 31 30 30 30 2c 22 6f 74 62 5f 6c 6f 67 5f 33 63 64 64 39 64 34 35 65 32 62 32 20 2f 20 31 20 e4 b8 ad e6 96 87 22 2c 2c 2c 2c 2c 22 50 4c 2f 70 67 53 51 4c 20 66 75 6e 63 74 69 6f 6e 20 69 6e 6c 69 6e 65 5f 63 6f 64 65 5f 62 6c 6f 63 6b 20 6c 69 6e 65 20 31 20 61 74 20 52 41 49 53 45 22 2c 2c 2c 2c 22 70 73 71 6c 22 0a</pre></details><details><summary>告警 2 · 313 字节 · [9363, 9676)</summary><p><code>postgresql-2026-11-27_213152.csv</code></p><pre>2026-11-27 21:33:59.713 CST,&quot;NC137_68_0_2_0_0&quot;,&quot;opentenbase&quot;,&quot;postgres&quot;,41439,&quot;coord(41439,68)&quot;,&quot;127.0.0.1:54480&quot;,6b0986c7.a1df,&quot;coord(41439,68)&quot;,&quot;coord(0,0)&quot;,4,&quot;DO&quot;,2026-11-27 21:33:59 CST,6/68,0,WARNING,01000,&quot;otb_log_3cdd9d45e2b2 / 2 中文&quot;,,,,,&quot;PL/pgSQL function inline_code_block line 1 at RAISE&quot;,,,,&quot;psql&quot;</pre><pre>32 30 32 36 2d 31 31 2d 32 37 20 32 31 3a 33 33 3a 35 39 2e 37 31 33 20 43 53 54 2c 22 4e 43 31 33 37 5f 36 38 5f 30 5f 32 5f 30 5f 30 22 2c 22 6f 70 65 6e 74 65 6e 62 61 73 65 22 2c 22 70 6f 73 74 67 72 65 73 22 2c 34 31 34 33 39 2c 22 63 6f 6f 72 64 28 34 31 34 33 39 2c 36 38 29 22 2c 22 31 32 37 2e 30 2e 30 2e 31 3a 35 34 34 38 30 22 2c 36 62 30 39 38 36 63 37 2e 61 31 64 66 2c 22 63 6f 6f 72 64 28 34 31 34 33 39 2c 36 38 29 22 2c 22 63 6f 6f 72 64 28 30 2c 30 29 22 2c 34 2c 22 44 4f 22 2c 32 30 32 36 2d 31 31 2d 32 37 20 32 31 3a 33 33 3a 35 39 20 43 53 54 2c 36 2f 36 38 2c 30 2c 57 41 52 4e 49 4e 47 2c 30 31 30 30 30 2c 22 6f 74 62 5f 6c 6f 67 5f 33 63 64 64 39 64 34 35 65 32 62 32 20 2f 20 32 20 e4 b8 ad e6 96 87 22 2c 2c 2c 2c 2c 22 50 4c 2f 70 67 53 51 4c 20 66 75 6e 63 74 69 6f 6e 20 69 6e 6c 69 6e 65 5f 63 6f 64 65 5f 62 6c 6f 63 6b 20 6c 69 6e 65 20 31 20 61 74 20 52 41 49 53 45 22 2c 2c 2c 2c 22 70 73 71 6c 22 0a</pre></details><details><summary>告警 3 · 313 字节 · [2200, 2513)</summary><p><code>postgresql-2026-11-27_213401.csv</code></p><pre>2026-11-27 21:34:01.226 CST,&quot;NC149_77_0_2_0_0&quot;,&quot;opentenbase&quot;,&quot;postgres&quot;,41455,&quot;coord(41455,77)&quot;,&quot;127.0.0.1:34720&quot;,6b0986c9.a1ef,&quot;coord(41455,77)&quot;,&quot;coord(0,0)&quot;,4,&quot;DO&quot;,2026-11-27 21:34:01 CST,6/77,0,WARNING,01000,&quot;otb_log_3cdd9d45e2b2 / 3 中文&quot;,,,,,&quot;PL/pgSQL function inline_code_block line 1 at RAISE&quot;,,,,&quot;psql&quot;</pre><pre>32 30 32 36 2d 31 31 2d 32 37 20 32 31 3a 33 34 3a 30 31 2e 32 32 36 20 43 53 54 2c 22 4e 43 31 34 39 5f 37 37 5f 30 5f 32 5f 30 5f 30 22 2c 22 6f 70 65 6e 74 65 6e 62 61 73 65 22 2c 22 70 6f 73 74 67 72 65 73 22 2c 34 31 34 35 35 2c 22 63 6f 6f 72 64 28 34 31 34 35 35 2c 37 37 29 22 2c 22 31 32 37 2e 30 2e 30 2e 31 3a 33 34 37 32 30 22 2c 36 62 30 39 38 36 63 39 2e 61 31 65 66 2c 22 63 6f 6f 72 64 28 34 31 34 35 35 2c 37 37 29 22 2c 22 63 6f 6f 72 64 28 30 2c 30 29 22 2c 34 2c 22 44 4f 22 2c 32 30 32 36 2d 31 31 2d 32 37 20 32 31 3a 33 34 3a 30 31 20 43 53 54 2c 36 2f 37 37 2c 30 2c 57 41 52 4e 49 4e 47 2c 30 31 30 30 30 2c 22 6f 74 62 5f 6c 6f 67 5f 33 63 64 64 39 64 34 35 65 32 62 32 20 2f 20 33 20 e4 b8 ad e6 96 87 22 2c 2c 2c 2c 2c 22 50 4c 2f 70 67 53 51 4c 20 66 75 6e 63 74 69 6f 6e 20 69 6e 6c 69 6e 65 5f 63 6f 64 65 5f 62 6c 6f 63 6b 20 6c 69 6e 65 20 31 20 61 74 20 52 41 49 53 45 22 2c 2c 2c 2c 22 70 73 71 6c 22 0a</pre></details></section>
+<section><h2>每次空闲轮询读取多少？</h2><p>在 8 MiB 的固定文件上，建立游标后连续轮询 12 次。尾部检索读取了 12,582,924 字节，游标续读读取了 1,536 字节。首次定位另读 128 字节。数值统计 Python 文件读取接口实际返回的字节。</p><a href="records/log-follow-benchmark.json">读取量对照记录</a></section>
+<section><h2>原始调用</h2><details id="baseline"><summary>记录当前末尾 · 实录第 3 行</summary><pre>{
+  &quot;event&quot;: &quot;page&quot;,
+  &quot;stage&quot;: &quot;baseline&quot;,
+  &quot;arguments&quot;: {
+    &quot;cursor&quot;: &quot;end&quot;,
+    &quot;contains&quot;: &quot;otb_log_3cdd9d45e2b2&quot;,
+    &quot;lines&quot;: 1
+  },
+  &quot;result&quot;: {
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;source_id&quot;: &quot;fc01.81634&quot;,
+    &quot;start_offset&quot;: 7171,
+    &quot;next_offset&quot;: 7171,
+    &quot;snapshot_bytes&quot;: 7171,
+    &quot;has_more&quot;: false,
+    &quot;waiting_for_newline&quot;: false,
+    &quot;skipped_oversize&quot;: 0,
+    &quot;records&quot;: [],
+    &quot;next_cursor&quot;: &quot;v1.fc01.81634.1c03.n.320369584443f4f94c67768d.bb8f8c4c070d72fbf308c588&quot;
+  }
+}</pre></details><details id="first"><summary>读取第一条 · 实录第 7 行</summary><pre>{
+  &quot;event&quot;: &quot;page&quot;,
+  &quot;stage&quot;: &quot;first&quot;,
+  &quot;arguments&quot;: {
+    &quot;cursor&quot;: &quot;v1.fc01.81634.1c03.n.320369584443f4f94c67768d.bb8f8c4c070d72fbf308c588&quot;,
+    &quot;contains&quot;: &quot;otb_log_3cdd9d45e2b2&quot;,
+    &quot;lines&quot;: 1
+  },
+  &quot;result&quot;: {
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;source_id&quot;: &quot;fc01.81634&quot;,
+    &quot;start_offset&quot;: 7171,
+    &quot;next_offset&quot;: 8263,
+    &quot;snapshot_bytes&quot;: 9997,
+    &quot;has_more&quot;: true,
+    &quot;waiting_for_newline&quot;: false,
+    &quot;skipped_oversize&quot;: 0,
+    &quot;records&quot;: [
+      {
+        &quot;start&quot;: 7950,
+        &quot;end&quot;: 8263,
+        &quot;text&quot;: &quot;2026-11-27 21:33:59.708 CST,\&quot;NC133_65_0_2_0_0\&quot;,\&quot;opentenbase\&quot;,\&quot;postgres\&quot;,41437,\&quot;coord(41437,65)\&quot;,\&quot;127.0.0.1:54464\&quot;,6b0986c7.a1dd,\&quot;coord(41437,65)\&quot;,\&quot;coord(0,0)\&quot;,4,\&quot;DO\&quot;,2026-11-27 21:33:59 CST,6/65,0,WARNING,01000,\&quot;otb_log_3cdd9d45e2b2 / 1 中文\&quot;,,,,,\&quot;PL/pgSQL function inline_code_block line 1 at RAISE\&quot;,,,,\&quot;psql\&quot;&quot;
+      }
+    ],
+    &quot;next_cursor&quot;: &quot;v1.fc01.81634.2047.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;
+  }
+}</pre></details><details id="retry"><summary>重试同一游标 · 实录第 10 行</summary><pre>{
+  &quot;event&quot;: &quot;page&quot;,
+  &quot;stage&quot;: &quot;retry&quot;,
+  &quot;arguments&quot;: {
+    &quot;cursor&quot;: &quot;v1.fc01.81634.1c03.n.320369584443f4f94c67768d.bb8f8c4c070d72fbf308c588&quot;,
+    &quot;contains&quot;: &quot;otb_log_3cdd9d45e2b2&quot;,
+    &quot;lines&quot;: 1
+  },
+  &quot;result&quot;: {
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;source_id&quot;: &quot;fc01.81634&quot;,
+    &quot;start_offset&quot;: 7171,
+    &quot;next_offset&quot;: 8263,
+    &quot;snapshot_bytes&quot;: 9997,
+    &quot;has_more&quot;: true,
+    &quot;waiting_for_newline&quot;: false,
+    &quot;skipped_oversize&quot;: 0,
+    &quot;records&quot;: [
+      {
+        &quot;start&quot;: 7950,
+        &quot;end&quot;: 8263,
+        &quot;text&quot;: &quot;2026-11-27 21:33:59.708 CST,\&quot;NC133_65_0_2_0_0\&quot;,\&quot;opentenbase\&quot;,\&quot;postgres\&quot;,41437,\&quot;coord(41437,65)\&quot;,\&quot;127.0.0.1:54464\&quot;,6b0986c7.a1dd,\&quot;coord(41437,65)\&quot;,\&quot;coord(0,0)\&quot;,4,\&quot;DO\&quot;,2026-11-27 21:33:59 CST,6/65,0,WARNING,01000,\&quot;otb_log_3cdd9d45e2b2 / 1 中文\&quot;,,,,,\&quot;PL/pgSQL function inline_code_block line 1 at RAISE\&quot;,,,,\&quot;psql\&quot;&quot;
+      }
+    ],
+    &quot;next_cursor&quot;: &quot;v1.fc01.81634.2047.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;
+  }
+}</pre></details><details id="resume"><summary>重启 MCP 后续读 · 实录第 12 行</summary><pre>{
+  &quot;event&quot;: &quot;page&quot;,
+  &quot;stage&quot;: &quot;resume&quot;,
+  &quot;arguments&quot;: {
+    &quot;cursor&quot;: &quot;v1.fc01.81634.2047.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;,
+    &quot;contains&quot;: &quot;otb_log_3cdd9d45e2b2&quot;,
+    &quot;lines&quot;: 1
+  },
+  &quot;result&quot;: {
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;source_id&quot;: &quot;fc01.81634&quot;,
+    &quot;start_offset&quot;: 8263,
+    &quot;next_offset&quot;: 9676,
+    &quot;snapshot_bytes&quot;: 9997,
+    &quot;has_more&quot;: true,
+    &quot;waiting_for_newline&quot;: false,
+    &quot;skipped_oversize&quot;: 0,
+    &quot;records&quot;: [
+      {
+        &quot;start&quot;: 9363,
+        &quot;end&quot;: 9676,
+        &quot;text&quot;: &quot;2026-11-27 21:33:59.713 CST,\&quot;NC137_68_0_2_0_0\&quot;,\&quot;opentenbase\&quot;,\&quot;postgres\&quot;,41439,\&quot;coord(41439,68)\&quot;,\&quot;127.0.0.1:54480\&quot;,6b0986c7.a1df,\&quot;coord(41439,68)\&quot;,\&quot;coord(0,0)\&quot;,4,\&quot;DO\&quot;,2026-11-27 21:33:59 CST,6/68,0,WARNING,01000,\&quot;otb_log_3cdd9d45e2b2 / 2 中文\&quot;,,,,,\&quot;PL/pgSQL function inline_code_block line 1 at RAISE\&quot;,,,,\&quot;psql\&quot;&quot;
+      }
+    ],
+    &quot;next_cursor&quot;: &quot;v1.fc01.81634.25cc.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;
+  }
+}</pre></details><details id="idle"><summary>空闲轮询 · 实录第 15 行</summary><pre>{
+  &quot;event&quot;: &quot;page&quot;,
+  &quot;stage&quot;: &quot;idle&quot;,
+  &quot;arguments&quot;: {
+    &quot;cursor&quot;: &quot;v1.fc01.81634.25cc.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;,
+    &quot;contains&quot;: &quot;otb_log_3cdd9d45e2b2&quot;,
+    &quot;lines&quot;: 1
+  },
+  &quot;result&quot;: {
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;source_id&quot;: &quot;fc01.81634&quot;,
+    &quot;start_offset&quot;: 9676,
+    &quot;next_offset&quot;: 9997,
+    &quot;snapshot_bytes&quot;: 9997,
+    &quot;has_more&quot;: false,
+    &quot;waiting_for_newline&quot;: false,
+    &quot;skipped_oversize&quot;: 0,
+    &quot;records&quot;: [],
+    &quot;next_cursor&quot;: &quot;v1.fc01.81634.270d.n.320369584443f4f94c67768d.756543bddac491b86df64457&quot;
+  }
+}</pre></details><details id="stale"><summary>轮转后提交旧游标 · 实录第 17 行</summary><pre>{
+  &quot;event&quot;: &quot;page&quot;,
+  &quot;stage&quot;: &quot;stale&quot;,
+  &quot;arguments&quot;: {
+    &quot;cursor&quot;: &quot;v1.fc01.81634.270d.n.320369584443f4f94c67768d.756543bddac491b86df64457&quot;,
+    &quot;contains&quot;: &quot;otb_log_3cdd9d45e2b2&quot;,
+    &quot;lines&quot;: 1
+  },
+  &quot;result&quot;: {
+    &quot;status&quot;: &quot;reset_required&quot;,
+    &quot;source_id&quot;: &quot;fc01.8163e&quot;,
+    &quot;reason&quot;: &quot;replaced&quot;,
+    &quot;records&quot;: [],
+    &quot;next_cursor&quot;: null
+  }
+}</pre></details><details id="new_file"><summary>从新文件头恢复 · 实录第 20 行</summary><pre>{
+  &quot;event&quot;: &quot;page&quot;,
+  &quot;stage&quot;: &quot;new_file&quot;,
+  &quot;arguments&quot;: {
+    &quot;cursor&quot;: &quot;begin&quot;,
+    &quot;contains&quot;: &quot;otb_log_3cdd9d45e2b2&quot;,
+    &quot;lines&quot;: 1
+  },
+  &quot;result&quot;: {
+    &quot;status&quot;: &quot;ok&quot;,
+    &quot;source_id&quot;: &quot;fc01.8163e&quot;,
+    &quot;start_offset&quot;: 0,
+    &quot;next_offset&quot;: 2513,
+    &quot;snapshot_bytes&quot;: 2834,
+    &quot;has_more&quot;: true,
+    &quot;waiting_for_newline&quot;: false,
+    &quot;skipped_oversize&quot;: 0,
+    &quot;records&quot;: [
+      {
+        &quot;start&quot;: 2200,
+        &quot;end&quot;: 2513,
+        &quot;text&quot;: &quot;2026-11-27 21:34:01.226 CST,\&quot;NC149_77_0_2_0_0\&quot;,\&quot;opentenbase\&quot;,\&quot;postgres\&quot;,41455,\&quot;coord(41455,77)\&quot;,\&quot;127.0.0.1:34720\&quot;,6b0986c9.a1ef,\&quot;coord(41455,77)\&quot;,\&quot;coord(0,0)\&quot;,4,\&quot;DO\&quot;,2026-11-27 21:34:01 CST,6/77,0,WARNING,01000,\&quot;otb_log_3cdd9d45e2b2 / 3 中文\&quot;,,,,,\&quot;PL/pgSQL function inline_code_block line 1 at RAISE\&quot;,,,,\&quot;psql\&quot;&quot;
+      }
+    ],
+    &quot;next_cursor&quot;: &quot;v1.fc01.8163e.9d1.n.320369584443f4f94c67768d.2f4e84e5e213ee72d569ec8d&quot;
+  }
+}</pre></details><details><summary>检查点客户端 · 记录当前末尾 · 实录第 4 行</summary><pre>{
+  &quot;event&quot;: &quot;consumer&quot;,
+  &quot;stage&quot;: &quot;baseline&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: [
+    {
+      &quot;event&quot;: &quot;page&quot;,
+      &quot;result&quot;: {
+        &quot;status&quot;: &quot;ok&quot;,
+        &quot;source_id&quot;: &quot;fc01.81634&quot;,
+        &quot;start_offset&quot;: 7171,
+        &quot;next_offset&quot;: 7171,
+        &quot;snapshot_bytes&quot;: 7171,
+        &quot;has_more&quot;: false,
+        &quot;waiting_for_newline&quot;: false,
+        &quot;skipped_oversize&quot;: 0,
+        &quot;records&quot;: [],
+        &quot;next_cursor&quot;: &quot;v1.fc01.81634.1c03.n.320369584443f4f94c67768d.bb8f8c4c070d72fbf308c588&quot;
+      }
+    }
+  ],
+  &quot;checkpoint&quot;: {
+    &quot;version&quot;: 1,
+    &quot;cursor&quot;: &quot;v1.fc01.81634.1c03.n.320369584443f4f94c67768d.bb8f8c4c070d72fbf308c588&quot;
+  }
+}</pre></details><details><summary>检查点客户端 · 读取第一条 · 实录第 9 行</summary><pre>{
+  &quot;event&quot;: &quot;consumer&quot;,
+  &quot;stage&quot;: &quot;first&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: [
+    {
+      &quot;event&quot;: &quot;page&quot;,
+      &quot;result&quot;: {
+        &quot;status&quot;: &quot;ok&quot;,
+        &quot;source_id&quot;: &quot;fc01.81634&quot;,
+        &quot;start_offset&quot;: 7171,
+        &quot;next_offset&quot;: 8263,
+        &quot;snapshot_bytes&quot;: 9997,
+        &quot;has_more&quot;: true,
+        &quot;waiting_for_newline&quot;: false,
+        &quot;skipped_oversize&quot;: 0,
+        &quot;records&quot;: [
+          {
+            &quot;start&quot;: 7950,
+            &quot;end&quot;: 8263,
+            &quot;text&quot;: &quot;2026-11-27 21:33:59.708 CST,\&quot;NC133_65_0_2_0_0\&quot;,\&quot;opentenbase\&quot;,\&quot;postgres\&quot;,41437,\&quot;coord(41437,65)\&quot;,\&quot;127.0.0.1:54464\&quot;,6b0986c7.a1dd,\&quot;coord(41437,65)\&quot;,\&quot;coord(0,0)\&quot;,4,\&quot;DO\&quot;,2026-11-27 21:33:59 CST,6/65,0,WARNING,01000,\&quot;otb_log_3cdd9d45e2b2 / 1 中文\&quot;,,,,,\&quot;PL/pgSQL function inline_code_block line 1 at RAISE\&quot;,,,,\&quot;psql\&quot;&quot;
+          }
+        ],
+        &quot;next_cursor&quot;: &quot;v1.fc01.81634.2047.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;
+      }
+    }
+  ],
+  &quot;checkpoint&quot;: {
+    &quot;version&quot;: 1,
+    &quot;cursor&quot;: &quot;v1.fc01.81634.2047.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;
+  }
+}</pre></details><details><summary>检查点客户端 · 重启 MCP 后续读 · 实录第 14 行</summary><pre>{
+  &quot;event&quot;: &quot;consumer&quot;,
+  &quot;stage&quot;: &quot;resume&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: [
+    {
+      &quot;event&quot;: &quot;page&quot;,
+      &quot;result&quot;: {
+        &quot;status&quot;: &quot;ok&quot;,
+        &quot;source_id&quot;: &quot;fc01.81634&quot;,
+        &quot;start_offset&quot;: 8263,
+        &quot;next_offset&quot;: 9676,
+        &quot;snapshot_bytes&quot;: 9997,
+        &quot;has_more&quot;: true,
+        &quot;waiting_for_newline&quot;: false,
+        &quot;skipped_oversize&quot;: 0,
+        &quot;records&quot;: [
+          {
+            &quot;start&quot;: 9363,
+            &quot;end&quot;: 9676,
+            &quot;text&quot;: &quot;2026-11-27 21:33:59.713 CST,\&quot;NC137_68_0_2_0_0\&quot;,\&quot;opentenbase\&quot;,\&quot;postgres\&quot;,41439,\&quot;coord(41439,68)\&quot;,\&quot;127.0.0.1:54480\&quot;,6b0986c7.a1df,\&quot;coord(41439,68)\&quot;,\&quot;coord(0,0)\&quot;,4,\&quot;DO\&quot;,2026-11-27 21:33:59 CST,6/68,0,WARNING,01000,\&quot;otb_log_3cdd9d45e2b2 / 2 中文\&quot;,,,,,\&quot;PL/pgSQL function inline_code_block line 1 at RAISE\&quot;,,,,\&quot;psql\&quot;&quot;
+          }
+        ],
+        &quot;next_cursor&quot;: &quot;v1.fc01.81634.25cc.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;
+      }
+    }
+  ],
+  &quot;checkpoint&quot;: {
+    &quot;version&quot;: 1,
+    &quot;cursor&quot;: &quot;v1.fc01.81634.25cc.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;
+  }
+}</pre></details><details><summary>检查点客户端 · 轮转后提交旧游标 · 实录第 18 行</summary><pre>{
+  &quot;event&quot;: &quot;consumer&quot;,
+  &quot;stage&quot;: &quot;stale&quot;,
+  &quot;exit&quot;: 4,
+  &quot;output&quot;: [
+    {
+      &quot;event&quot;: &quot;reset_required&quot;,
+      &quot;reason&quot;: &quot;replaced&quot;,
+      &quot;source_id&quot;: &quot;fc01.8163e&quot;
+    }
+  ],
+  &quot;checkpoint&quot;: {
+    &quot;version&quot;: 1,
+    &quot;cursor&quot;: &quot;v1.fc01.81634.25cc.n.320369584443f4f94c67768d.8ec6fc9dcd33387bf2718101&quot;
+  }
+}</pre></details><details><summary>检查点客户端 · 从新文件头恢复 · 实录第 22 行</summary><pre>{
+  &quot;event&quot;: &quot;consumer&quot;,
+  &quot;stage&quot;: &quot;new_file&quot;,
+  &quot;exit&quot;: 0,
+  &quot;output&quot;: [
+    {
+      &quot;event&quot;: &quot;reset_required&quot;,
+      &quot;reason&quot;: &quot;replaced&quot;,
+      &quot;source_id&quot;: &quot;fc01.8163e&quot;
+    },
+    {
+      &quot;event&quot;: &quot;page&quot;,
+      &quot;result&quot;: {
+        &quot;status&quot;: &quot;ok&quot;,
+        &quot;source_id&quot;: &quot;fc01.8163e&quot;,
+        &quot;start_offset&quot;: 0,
+        &quot;next_offset&quot;: 2513,
+        &quot;snapshot_bytes&quot;: 2834,
+        &quot;has_more&quot;: true,
+        &quot;waiting_for_newline&quot;: false,
+        &quot;skipped_oversize&quot;: 0,
+        &quot;records&quot;: [
+          {
+            &quot;start&quot;: 2200,
+            &quot;end&quot;: 2513,
+            &quot;text&quot;: &quot;2026-11-27 21:34:01.226 CST,\&quot;NC149_77_0_2_0_0\&quot;,\&quot;opentenbase\&quot;,\&quot;postgres\&quot;,41455,\&quot;coord(41455,77)\&quot;,\&quot;127.0.0.1:34720\&quot;,6b0986c9.a1ef,\&quot;coord(41455,77)\&quot;,\&quot;coord(0,0)\&quot;,4,\&quot;DO\&quot;,2026-11-27 21:34:01 CST,6/77,0,WARNING,01000,\&quot;otb_log_3cdd9d45e2b2 / 3 中文\&quot;,,,,,\&quot;PL/pgSQL function inline_code_block line 1 at RAISE\&quot;,,,,\&quot;psql\&quot;&quot;
+          }
+        ],
+        &quot;next_cursor&quot;: &quot;v1.fc01.8163e.9d1.n.320369584443f4f94c67768d.2f4e84e5e213ee72d569ec8d&quot;
+      }
+    }
+  ],
+  &quot;checkpoint&quot;: {
+    &quot;version&quot;: 1,
+    &quot;cursor&quot;: &quot;v1.fc01.8163e.9d1.n.320369584443f4f94c67768d.2f4e84e5e213ee72d569ec8d&quot;
+  }
+}</pre></details></section><footer><a href="records/log-follow.jsonl">完整验收记录</a> · <a href="../README.md#增量日志与断点续读">使用与复现</a></footer></main>
+<script>
+function expandEvidence(){const e=document.getElementById(location.hash.slice(1));if(e&&e.tagName==="DETAILS"){e.open=true;e.scrollIntoView()}}
+document.querySelectorAll("tbody a").forEach(a=>a.addEventListener("click",()=>{document.querySelector(a.hash).open=true}));
+window.addEventListener("hashchange",expandEvidence);expandEvidence();
+</script></body></html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>巡检变更分析 · OpenTenBase</title>
+<style>
+:root{--ink:#162f31;--muted:#526668;--line:#ccd7d3;--sea:#12665c;--stop:#b6562b;--wash:#f3f5f0}
+*{box-sizing:border-box}body{margin:0;background:var(--wash);color:var(--ink);font:16px/1.55 "Inter","PingFang SC","Microsoft YaHei",sans-serif}
+header{background:#102f32;color:#edf7ef;border-bottom:5px solid #68ae96}.wrap{max-width:1220px;margin:auto;padding:0 40px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:17px 0;border-bottom:1px solid #436264}.top strong{letter-spacing:.02em;font:600 19px/1.2 "Inter",Arial,sans-serif}.top span{color:#b8cdc6;font-size:14px}
+.hero{padding:31px 0 34px}.hero h1{font-size:clamp(33px,4.5vw,55px);line-height:1.16;letter-spacing:-.045em;margin:0 0 12px}.hero p{color:#d2dfd7;margin:0}
+main.wrap{display:grid;grid-template-columns:205px minmax(0,1fr);gap:33px;padding-top:30px;padding-bottom:44px}aside{align-self:start;position:sticky;top:20px}fieldset{margin:0;padding:0;border:0}legend,h3{font-size:17px;font-weight:650}legend{margin-bottom:12px}label{display:block;position:relative;cursor:pointer}label input{position:absolute;opacity:0}
+label span{display:flex;justify-content:space-between;padding:12px 14px;margin:3px 0;border-radius:5px}label b{visibility:hidden}input:checked+span{background:var(--sea);color:white}input:checked+span b{visibility:visible}input:focus-visible+span,summary:focus-visible,a:focus-visible{outline:3px solid #cc842d;outline-offset:2px}
+aside nav{border-top:1px solid var(--line);margin-top:20px;padding:12px 14px}aside nav a{display:block;margin:8px 0;font-size:14px}a{color:var(--sea);text-underline-offset:3px}.case{background:white;border:1px solid var(--line);border-radius:9px;padding:24px 27px}.casehead{display:flex;align-items:center;justify-content:space-between;gap:12px}.path,small,.source,.legend{font-size:13px;color:var(--muted)}.path span{margin:0 6px}h2{font-size:clamp(25px,3vw,34px);margin:3px 0 0;letter-spacing:-.035em}.verdict{font-size:14px;font-weight:600;background:#e7f2ec;border-radius:4px;padding:4px 9px;white-space:nowrap}
+h3{margin:24px 0 9px}.overview{display:grid;grid-template-columns:1.25fr 1fr;gap:22px;border-block:1px solid var(--line);margin-top:18px;padding:18px 0}.overview h3,.export h3{margin:0 0 9px}.chartrow{display:grid;grid-template-columns:2.3em 1fr 5.6em;align-items:center;gap:8px;margin:7px 0;font-size:14px}.chartrow b{font-size:13px;font-variant-numeric:tabular-nums}.bar{display:flex;background:#dde5df;height:13px;border-radius:3px;overflow:hidden}.running{background:#287f6a}.stopped{background:#c17645}.unknown{background:#929d97}.legend{display:flex;gap:12px}.legend span:before{display:inline-block;content:"";background:#287f6a;width:8px;height:8px;margin-right:5px}.legend span+span:before{background:#c17645}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:15px;align-items:center}.metric{padding-left:15px;border-left:1px solid var(--line)}.metric span,.metric small,.metric strong{display:block}.metric span{font-size:13px;color:var(--muted)}.metric strong{font-size:19px;margin:6px 0}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}th,td{text-align:left;border-bottom:1px solid #dee5df;padding:10px 9px}thead{background:#f3f6f2;color:var(--muted)}tbody th,code,pre{font-family:"IBM Plex Mono",Menlo,Consolas,monospace}tbody th{font-weight:600}.blank,.notice{padding:10px 14px;background:#f1f5f0}.notice{border-left:3px solid var(--stop);background:#fbf2e8}
+details{border-top:1px solid #dce4df}summary{cursor:pointer;padding:10px 0;font-size:14px}summary small{margin-left:12px}pre{background:#172f32;color:#f1f6ee;font-size:13px;padding:14px;overflow:auto;max-height:40vh}.source{margin:4px 0 10px}.export{border-top:1px solid var(--line);margin-top:20px;padding-top:17px}.export code{font-size:13px;overflow-wrap:anywhere}.downloads{display:flex;flex-wrap:wrap;gap:9px;margin-top:13px}.download{padding:5px 10px;border:1px solid #9eb9af;text-decoration:none;border-radius:4px;font-size:13px}.download:hover{background:#edf5ee}.case[hidden]{display:none}
+@media(max-width:850px){main.wrap{grid-template-columns:minmax(0,1fr);gap:15px}aside{position:static}fieldset{display:flex;flex-wrap:wrap;gap:4px}label span{padding:7px 12px}label b{display:none}aside nav{display:flex;flex-wrap:wrap;gap:15px;margin:8px 0 0;padding:6px 0 0}aside nav a{margin:0}.wrap{padding-inline:20px}}
+@media(max-width:590px){.wrap{padding-inline:13px}.hero{padding:23px 0}.top strong{font-size:17px}.case{padding:17px 13px}.overview{grid-template-columns:1fr}.metric{padding-left:10px}.verdict{font-size:12px}main.wrap{padding-top:16px}legend{margin-bottom:4px}label span{font-size:14px}}
+@media(max-width:590px){th,td{padding:8px 5px;font-size:13px}.case>.scroll td:last-child{white-space:normal}}
+@media print{aside,.downloads{display:none!important}.case[hidden]{display:block}main.wrap{display:block}.case{break-before:page}.case:first-child{break-before:auto}}
+.review-metrics{margin:20px 0}.review-metrics .metric strong{margin:2px 0}
+.order-picker{margin:15px 0;padding-block:10px;border-block:1px solid var(--line)}select{font:inherit;margin:4px 0 4px 12px;padding:3px 6px;color:var(--ink);max-width:100%}.order .casehead h3{margin:12px 0}.violated{background:#fbebdf;color:#814019}.inconclusive{background:#f7edc8;color:#655012}
+</style></head><body>
+<header><div class="wrap"><div class="top"><strong>OpenTenBase</strong><span>V5.21 · course_lab</span></div>
+<div class="hero"><h1>巡检变更分析</h1><p>从三次巡检复核单节点维护，也可以逐对检查控制面状态与目录登记的变化。</p></div></div></header>
+<main class="wrap"><aside><fieldset><legend>选择对照场景</legend><!--CHOICES--></fieldset>
+<nav aria-label="相关资料"><a href="分片落点.html">分片行数与逐行核对</a><a href="真实集群验收.md">真实集群验收报告</a><a href="运维演示字幕.html">基础运维中文字幕</a></nav></aside><div><!--PANELS--></div></main>
+<script>
+const picker = document.getElementById("review-node");
+function selectOrder() {
+  for (const order of document.querySelectorAll(".order")) order.hidden = order.dataset.node !== picker.value;
+}
+picker.addEventListener("change", selectOrder);
+selectOrder();
+const panels = [...document.querySelectorAll('.case')];
+function select(value) { panels.forEach((p,i) => p.hidden = i !== Number(value)); }
+for (const radio of document.querySelectorAll('input[name="case"]')) {
+  radio.addEventListener('change', () => select(radio.value));
+  if (radio.checked) select(radio.value);
+}
+</script></body></html>
